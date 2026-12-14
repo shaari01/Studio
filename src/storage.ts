@@ -1,0 +1,127 @@
+// Autosave of the current artwork to IndexedDB (layers as PNG blobs).
+import { Doc, Layer } from './doc';
+import { DB_NAME, PREF } from './config';
+import { createMedia, renderMedia, loadPeaks } from './media';
+
+const DB = DB_NAME, V = 1;
+function open(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB, V);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+let dbp: Promise<IDBDatabase> | null = null;
+const db = () => (dbp ??= open());
+
+async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('kv', mode), s = t.objectStore('kv');
+    const r = f(s);
+    t.oncomplete = () => res(r ? (r as IDBRequest<T>).result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+const put = (k: string, v: unknown) => tx('readwrite', (s) => { s.put(v, k); });
+const get = <T>(k: string) => tx<T>('readonly', (s) => s.get(k) as IDBRequest<T>);
+
+interface Meta {
+  w: number; h: number; bgColor: string; bgVisible: boolean; active: number;
+  layers: { key: string; visible: boolean; locked: boolean; opacity: number; media?: { kind: 'video' | 'audio'; m: number[]; w: number; h: number } }[];
+}
+
+const saved = new Map<Layer, { key: string; version: number }>();
+let saving = false;
+let keySeq = Date.now();
+
+export async function saveDoc(doc: Doc) {
+  if (saving) return;
+  saving = true;
+  try {
+    const live = new Set<string>();
+    const metaLayers: Meta['layers'] = [];
+    for (const l of doc.layers) {
+      let s = saved.get(l);
+      if (l.media) {
+        // a video or sound keeps its own file; its picture on the paper is rebuilt from it
+        if (!s || !s.key.startsWith('M')) {
+          const key = 'M' + keySeq++;
+          await put(key, l.media.blob);
+          s = { key, version: l.version };
+          saved.set(l, s);
+        }
+        live.add(s.key);
+        const m = l.media.m;
+        metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, media: { kind: l.media.kind, m: [m.a, m.b, m.c, m.d, m.e, m.f], w: l.media.w, h: l.media.h } });
+        continue;
+      }
+      if (!s || s.version !== l.version || l.canvas.width !== doc.w) {
+        const blob: Blob | null = await new Promise((r) => l.canvas.toBlob(r, 'image/png'));
+        if (!blob) continue;
+        const key = 'L' + keySeq++;
+        await put(key, blob);
+        if (s) await tx('readwrite', (st) => { st.delete(s!.key); });
+        s = { key, version: l.version };
+        saved.set(l, s);
+      }
+      live.add(s.key);
+      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity });
+    }
+    const meta: Meta = { w: doc.w, h: doc.h, bgColor: doc.bgColor, bgVisible: doc.bgVisible, active: doc.active, layers: metaLayers };
+    await put('meta', meta);
+    // drop blobs of deleted layers
+    const keys = (await tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys())) ?? [];
+    const stale = keys.filter((k) => typeof k === 'string' && (k.startsWith('L') || k.startsWith('M')) && !live.has(k));
+    if (stale.length) await tx('readwrite', (s) => { stale.forEach((k) => s.delete(k)); });
+  } catch (e) {
+    console.warn('autosave failed', e);
+  } finally {
+    saving = false;
+  }
+}
+
+export async function loadDoc(): Promise<Doc | null> {
+  try {
+    const meta = await get<Meta>('meta');
+    if (!meta || !meta.w) return null;
+    const doc = new Doc(meta.w, meta.h);
+    doc.bgColor = meta.bgColor; doc.bgVisible = meta.bgVisible;
+    for (const m of meta.layers) {
+      const l = new Layer(meta.w, meta.h);
+      l.visible = m.visible; l.locked = m.locked; l.opacity = m.opacity ?? 1;
+      const blob = await get<Blob>(m.key);
+      if (blob && m.media) {
+        try {
+          const md = await createMedia(m.media.kind, blob);
+          md.m = new DOMMatrix(m.media.m); md.w = m.media.w; md.h = m.media.h;
+          l.media = md;
+          if (md.kind === 'audio') loadPeaks(md);
+          renderMedia(l);
+        } catch { /* unplayable file: keep an empty layer */ }
+      } else if (blob) {
+        const bmp = await createImageBitmap(blob);
+        l.ctx.drawImage(bmp, 0, 0);
+        bmp.close?.();
+      }
+      saved.set(l, { key: m.key, version: l.version });
+      doc.layers.push(l);
+    }
+    if (!doc.layers.length) doc.newLayer(0);
+    doc.active = Math.min(Math.max(-1, meta.active), doc.layers.length - 1);
+    return doc;
+  } catch (e) {
+    console.warn('restore failed', e);
+    return null;
+  }
+}
+
+// small UI preferences
+export const prefs = {
+  load<T>(k: string, d: T): T { try { const v = localStorage.getItem(PREF + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  save(k: string, v: unknown) { try { localStorage.setItem(PREF + k, JSON.stringify(v)); } catch { /* quota */ } },
+};

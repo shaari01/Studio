@@ -1,0 +1,110 @@
+// Document model: an ordered stack of raster layers on top of a colour background,
+// plus the undo history that edits it.
+import { makeCanvas, ctx2d, freeCanvas, Rect, isIOS } from './util';
+
+let LAYER_ID = 1;
+
+export class Layer {
+  id = LAYER_ID++;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  visible = true;
+  locked = false;
+  opacity = 1;
+  version = 0; // bumps on every pixel change (autosave + thumbnails)
+  /** Video or sound placed on this layer (Studio); its pixels are rendered from it. */
+  media?: import('./media').Media;
+  constructor(w: number, h: number) {
+    this.canvas = makeCanvas(w, h);
+    this.ctx = ctx2d(this.canvas);
+  }
+  touch() { this.version++; }
+}
+
+export class Doc {
+  w: number;
+  h: number;
+  layers: Layer[] = []; // bottom → top (background is not in this list)
+  bgColor = '#ffffff';
+  bgVisible = true;
+  active = 0; // index into layers, or -1 for the background
+  private listeners = new Set<(kind: string) => void>();
+
+  constructor(w: number, h: number) {
+    this.w = w; this.h = h;
+  }
+  on(f: (kind: string) => void) { this.listeners.add(f); }
+  emit(kind: string) { this.listeners.forEach((f) => f(kind)); }
+
+  get activeLayer(): Layer | null { return this.layers[this.active] ?? null; }
+
+  layerBytes() { return this.w * this.h * 4; }
+  maxLayers() {
+    // Budget derived from device memory; iOS Safari caps total canvas memory hard.
+    const gb = (navigator as any).deviceMemory as number | undefined;
+    let budget = isIOS() ? 240e6 : Math.min(1.2e9, (gb ?? 4) * 0.22e9);
+    budget -= this.layerBytes() * 4; // display, stroke buffer, snapshot, scratch
+    return Math.max(3, Math.min(200, Math.floor(budget / this.layerBytes())));
+  }
+
+  newLayer(index = this.active + 1): Layer | null {
+    if (this.layers.length >= this.maxLayers()) return null;
+    const l = new Layer(this.w, this.h);
+    this.layers.splice(Math.max(0, index), 0, l);
+    this.active = this.layers.indexOf(l);
+    return l;
+  }
+  indexOf(l: Layer) { return this.layers.indexOf(l); }
+}
+
+// ---------------------------------------------------------------- history
+export interface Cmd { undo(): void; redo(): void; bytes: number }
+
+export class History {
+  private stack: Cmd[] = [];
+  private pos = 0;
+  maxSteps = 100;
+  maxBytes = isIOS() ? 220e6 : 600e6;
+  onChange: () => void = () => {};
+
+  push(c: Cmd) {
+    this.stack.length = this.pos;
+    this.stack.push(c);
+    this.pos++;
+    let bytes = this.stack.reduce((s, x) => s + x.bytes, 0);
+    // keep at least 50 steps when memory allows; drop the oldest beyond limits
+    while (this.stack.length > this.maxSteps || (bytes > this.maxBytes && this.stack.length > 1)) {
+      bytes -= this.stack.shift()!.bytes;
+      this.pos--;
+    }
+    this.onChange();
+  }
+  get canUndo() { return this.pos > 0; }
+  get canRedo() { return this.pos < this.stack.length; }
+  undo() { if (!this.canUndo) return false; this.stack[--this.pos].undo(); this.onChange(); return true; }
+  redo() { if (!this.canRedo) return false; this.stack[this.pos++].redo(); this.onChange(); return true; }
+  clear() { this.stack = []; this.pos = 0; }
+}
+
+/** Pixel edit on a rectangle of one layer. `before` must be captured before the edit. */
+export function pixelCmd(doc: Doc, layer: Layer, r: Rect, before: ImageData): Cmd {
+  let after: ImageData | null = layer.ctx.getImageData(r.x, r.y, r.w, r.h);
+  return {
+    bytes: before.data.length * 2,
+    undo() { layer.ctx.putImageData(before, r.x, r.y); layer.touch(); doc.emit('pixels'); },
+    redo() { if (after) layer.ctx.putImageData(after, r.x, r.y); layer.touch(); doc.emit('pixels'); },
+  };
+}
+
+/** Snapshot of a whole layer as ImageData (JS heap rather than canvas memory). */
+export const snap = (l: Layer) => l.ctx.getImageData(0, 0, l.canvas.width, l.canvas.height);
+
+export function replaceLayerPixels(l: Layer, img: ImageData) {
+  if (l.canvas.width !== img.width || l.canvas.height !== img.height) {
+    freeCanvas(l.canvas);
+    l.canvas = makeCanvas(img.width, img.height);
+    l.ctx = ctx2d(l.canvas);
+  }
+  l.ctx.putImageData(img, 0, 0);
+  l.touch();
+}
