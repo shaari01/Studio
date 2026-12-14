@@ -32,7 +32,8 @@ const get = <T>(k: string) => tx<T>('readonly', (s) => s.get(k) as IDBRequest<T>
 
 interface Meta {
   w: number; h: number; bgColor: string; bgVisible: boolean; active: number;
-  layers: { key: string; visible: boolean; locked: boolean; opacity: number; media?: { kind: 'video' | 'audio'; m: number[]; w: number; h: number } }[];
+  layers: { key: string; visible: boolean; locked: boolean; opacity: number; name?: string; text?: import('./text').TextSpec;
+    media?: { kind: 'video' | 'audio'; m: number[]; w: number; h: number; color?: { r: number; g: number; b: number } } }[];
 }
 
 const saved = new Map<Layer, { key: string; version: number }>();
@@ -57,7 +58,7 @@ export async function saveDoc(doc: Doc) {
         }
         live.add(s.key);
         const m = l.media.m;
-        metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, media: { kind: l.media.kind, m: [m.a, m.b, m.c, m.d, m.e, m.f], w: l.media.w, h: l.media.h } });
+        metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, media: { kind: l.media.kind, m: [m.a, m.b, m.c, m.d, m.e, m.f], w: l.media.w, h: l.media.h, color: l.media.color } });
         continue;
       }
       if (!s || s.version !== l.version || l.canvas.width !== doc.w) {
@@ -70,7 +71,7 @@ export async function saveDoc(doc: Doc) {
         saved.set(l, s);
       }
       live.add(s.key);
-      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity });
+      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, text: l.text });
     }
     const meta: Meta = { w: doc.w, h: doc.h, bgColor: doc.bgColor, bgVisible: doc.bgVisible, active: doc.active, layers: metaLayers };
     await put('meta', meta);
@@ -94,11 +95,13 @@ export async function loadDoc(): Promise<Doc | null> {
     for (const m of meta.layers) {
       const l = new Layer(meta.w, meta.h);
       l.visible = m.visible; l.locked = m.locked; l.opacity = m.opacity ?? 1;
+      if (m.name) l.name = m.name;
+      if (m.text) l.text = m.text;
       const blob = await get<Blob>(m.key);
       if (blob && m.media) {
         try {
           const md = await createMedia(m.media.kind, blob);
-          md.m = new DOMMatrix(m.media.m); md.w = m.media.w; md.h = m.media.h;
+          md.m = new DOMMatrix(m.media.m); md.w = m.media.w; md.h = m.media.h; md.color = m.media.color;
           l.media = md;
           if (md.kind === 'audio') loadPeaks(md);
           renderMedia(l);

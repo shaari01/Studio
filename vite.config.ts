@@ -50,7 +50,9 @@ export default defineConfig(({ mode }) => {
           globPatterns: studio ? ['**/*.{js,mjs,css,html,png,ico,svg,webmanifest,woff2,webp}'] : ['**/*.{js,css,html,png,ico,svg,webmanifest}'],
           // Sketch's service worker must not answer for the Studio app that lives under it
           // the home-screen icons are not needed offline: leaving them out makes each update lighter
-          globIgnores: studio ? ['icons/**'] : ['studio/**', 'icons/**'],
+          globIgnores: studio ? ['icons/**', 'fonts/**'] : ['studio/**', 'icons/**'],
+          // the design fonts are fetched the first time the text tool shows them, then kept
+          runtimeCaching: [{ urlPattern: /\/fonts\/[^/]+\.(woff2|css)$/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 60 } } }],
           navigateFallbackDenylist: studio ? [] : [/\/studio\//],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: 'index.html',

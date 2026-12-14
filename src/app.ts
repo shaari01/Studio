@@ -4,7 +4,8 @@ import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, TOOL_GROUPS, fam } fr
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
-import { renderMedia, playing, hitMedia, mediaCorners } from './media';
+import { renderMedia, playing, hitMedia, soundAlpha, waveBox } from './media';
+import { renderText } from './text';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
 import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr } from './util';
@@ -84,7 +85,8 @@ export class App {
       eraser: { brush: def(5, 2), size: 40, opacity: 1, smooth: 0.5 },
       cutter: { brush: 0, size: 2, opacity: 1, smooth: 0.6 },
       airbrush: { brush: def(5, 0), size: 60, opacity: 1, smooth: 0.55 },
-      sponge: { brush: def(6, 3), size: 70, opacity: 1, smooth: 0.5 },
+      sponge: { brush: def(11, 0), size: 40, opacity: 1, smooth: 0.5 },
+      marker: { brush: def(12, 2), size: 10, opacity: 1, smooth: 0.55 },
       ruler: { brush: 0, size: 6, opacity: 1, smooth: 0.5 },
     };
     const saved = prefs.load<Partial<Record<Tool, Partial<ToolSet>>>>('tools', {});
@@ -92,7 +94,7 @@ export class App {
     for (const t of Object.keys(defaults) as Tool[]) this.tools[t] = { ...defaults[t], ...(saved[t] ?? {}) };
     const legacy = prefs.load<number | null>('stab', null); // single smoothing setting of earlier versions
     if (legacy !== null && saved.brush && saved.brush.smooth === undefined) this.tools.brush.smooth = 0.5 + legacy * 0.3;
-    for (const t of ['brush', 'pastel', 'charcoal', 'paint', 'eraser', 'smudge', 'airbrush', 'sponge'] as Tool[]) {
+    for (const t of ['brush', 'pastel', 'charcoal', 'marker', 'paint', 'eraser', 'smudge', 'airbrush', 'sponge'] as Tool[]) {
       const b = BRUSHES[this.tools[t].brush];
       // each tool keeps only its own brush families
       if (!b || (STUDIO && !TOOL_GROUPS[t].includes(fam(b)))) this.tools[t].brush = defaults[t].brush;
@@ -142,10 +144,19 @@ export class App {
     this.canvas.width = Math.round(this.vw * this.dpr);
     this.canvas.height = Math.round(this.vh * this.dpr);
   }
-  requestRender() { this.dirtyRender = true; }
+  requestRender() { this.dirtyRender = true; this.ui?.refreshDock(); }
   private loop = () => {
     if (this.engine.active) { this.engine.flush(); this.dirtyRender = true; }
-    for (const l of this.doc.layers) if (l.media && playing(l.media)) { if (l.media.kind === 'video') renderMedia(l); this.dirtyRender = true; }
+    const now = performance.now();
+    for (const l of this.doc.layers) {
+      const m = l.media;
+      if (!m) continue;
+      if (m.kind === 'audio') {
+        // a selected sound stays clear; otherwise its button fades a moment after the finger leaves
+        if (this.floatHas(l)) m.woke = now;
+        if (playing(m) || Math.abs((m.shown ?? 1) - soundAlpha(m, now)) > 0.01) { renderMedia(l); this.dirtyRender = true; }
+      } else if (playing(m)) { renderMedia(l); this.dirtyRender = true; }
+    }
     if (this.dirtyRender) {
       this.dirtyRender = false;
       composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer());
@@ -216,7 +227,6 @@ export class App {
       g.lineWidth = 3.2 * d; g.strokeStyle = 'rgba(0,0,0,.5)'; g.setLineDash([]); g.stroke();
       g.lineWidth = 1.6 * d; g.strokeStyle = '#ff4d4d'; g.setLineDash([7 * d, 5 * d]); g.stroke(); g.setLineDash([]);
     }
-    if (this.waveFor) this.drawWave(g);
     if (this.resizeMode) {
       const r = this.resizeHandles();
       this.poly(g, r.rect);
@@ -224,54 +234,39 @@ export class App {
     }
   }
 
-  // ---------------------------------------------------------------- sound: waveform bar with finger scrubbing
-  waveRect() {
-    const l = this.waveFor;
-    if (!l?.media || this.doc.indexOf(l) < 0) return null;
-    const pts = mediaCorners(l.media).map((p) => this.view.toScreen(p.x, p.y));
-    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const w = Math.min(this.vw - 24, 300), h = 56;
-    let y = Math.max(...ys) + 14;
-    if (y + h > this.vh - 10) y = Math.min(...ys) - 14 - h;
-    return { x: Math.max(12, Math.min(this.vw - 12 - w, cx - w / 2)), y, w, h };
-  }
-  private drawWave(g: CanvasRenderingContext2D) {
-    const r = this.waveRect(), m = this.waveFor?.media;
-    if (!r || !m) return;
-    const d = this.dpr;
-    g.save(); g.scale(d, d);
-    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 16; g.shadowOffsetY = 5;
-    g.fillStyle = 'rgba(28,30,36,.9)'; g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 14); g.fill();
-    g.shadowColor = 'transparent';
-    const n = m.peaks?.length ?? 64, pad = 12, bw = (r.w - pad * 2) / n, mid = r.y + r.h / 2;
-    const dur = m.el.duration || 1, t = (m.el.currentTime || 0) / dur;
-    for (let i = 0; i < n; i++) {
-      const v = m.peaks ? m.peaks[i] : 0.25 + 0.2 * Math.abs(Math.sin(i * 0.7));
-      const hh = Math.max(2, v * (r.h - 18));
-      g.fillStyle = i / n < t ? '#3ee0a0' : 'rgba(255,255,255,.42)';
-      g.fillRect(r.x + pad + i * bw + bw * 0.18, mid - hh / 2, Math.max(1, bw * 0.64), hh);
+  // ---------------------------------------------------------------- sound: waves beside the play button, scrubbed by finger
+  /** The playing sound whose waves lie under document point (x, y), with the time there (0..1). */
+  private waveAt(cx: number, cy: number): { l: Layer; t: number } | null {
+    const p = this.view.toDoc(cx, cy);
+    for (const l of this.doc.layers) {
+      const m = l.media;
+      if (!m || m.kind !== 'audio' || !playing(m) || !l.visible) continue;
+      const q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = waveBox(m);
+      const slack = m.h * 0.3;
+      if (q.x >= r.x - slack && q.x <= r.x + r.w + slack && q.y >= -slack && q.y <= m.h + slack) return { l, t: clamp((q.x - r.x) / r.w) };
     }
-    const px = r.x + pad + (r.w - pad * 2) * t;
-    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(px - 1.5, r.y + 6, 3, r.h - 12, 1.5); g.fill();
-    g.restore();
+    return null;
   }
-  private scrubTo(x: number) {
-    const r = this.waveRect(), m = this.waveFor?.media;
-    if (!r || !m || !isFinite(m.el.duration)) return;
-    m.el.currentTime = clamp((x - r.x - 12) / (r.w - 24)) * m.el.duration;
+  private scrubTo(x: number, y: number) {
+    const l = this.waveFor, m = l?.media;
+    if (!l || !m || !isFinite(m.el.duration)) return;
+    const p = this.view.toDoc(x, y), q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = waveBox(m);
+    m.el.currentTime = clamp((q.x - r.x) / r.w) * m.el.duration;
+    m.woke = performance.now();
+    renderMedia(l);
     this.requestRender();
   }
   /** Tap on a video or sound: play / pause. */
   private toggleMedia(l: Layer) {
     const m = l.media!;
+    m.woke = performance.now();
     if (playing(m)) m.el.pause();
     else {
       for (const o of this.doc.layers) if (o !== l && o.media && playing(o.media)) { o.media.el.pause(); renderMedia(o); }
       m.el.play().catch(() => {});
       m.el.onpause = m.el.onended = () => { renderMedia(l); this.requestRender(); };
     }
-    if (m.kind === 'audio') this.waveFor = l;
+    if (m.kind === 'audio') this.waveFor = playing(m) ? l : null;
     setTimeout(() => { renderMedia(l); this.requestRender(); }, 40);
     this.requestRender();
   }
@@ -328,6 +323,13 @@ export class App {
 
   useColor(c: RGB, remember = false) {
     this.color = c;
+    // a selected text or sound takes the colour chosen
+    if (STUDIO && this.float) {
+      for (const l of this.float.layers) {
+        if (l.text) { l.text = { ...l.text, color: { ...c } }; renderText(l); this.doc.emit('pixels'); }
+        else if (l.media?.kind === 'audio') { l.media.color = { ...c }; renderMedia(l); this.doc.emit('pixels'); }
+      }
+    }
     if (remember) {
       const h = hex(c);
       this.recent = [h, ...this.recent.filter((x) => x !== h)].slice(0, 9);
@@ -419,6 +421,15 @@ export class App {
     let bytes = 0;
     const doc = this.doc;
     for (const l of f.layers) {
+      if (l.text && m) {
+        // text keeps its words: it is moved and turned, then drawn again sharp
+        const t0 = l.text, t1 = { ...t0, m: (() => { const x = m.multiply(new DOMMatrix(t0.m)); return [x.a, x.b, x.c, x.d, x.e, x.f]; })() };
+        const set = (x: typeof t0) => { l.text = x; renderText(l); doc.emit('pixels'); };
+        set(t1);
+        undo.push(() => set(t0)); redo.push(() => set(t1));
+        continue;
+      }
+      if (l.text) delete l.text; // pulled out of shape: from now on it is a picture
       if (l.media) {
         if (!m) continue;
         const med = l.media, m0 = med.m, m1 = m.multiply(m0);
@@ -480,7 +491,7 @@ export class App {
     const doc = this.doc;
     this.commitFloat(); this.endResize();
     const target = doc.layers[doc.active];
-    if (!target || target.media || target.locked || !target.visible) {
+    if (!target || target.media || target.text || target.locked || !target.visible) {
       const l = doc.newLayer(doc.active + 1);
       if (!l) { this.ui.flashPlus(); return null; }
       fill(l); l.touch();
@@ -583,8 +594,9 @@ export class App {
       d.active = 0; this.ui.refreshLayers();
     }
     let l = d.layers[d.active];
-    if (l.media && this.tool !== 'cutter') {
-      // a video or sound layer is not painted on: the stroke goes onto a fresh layer above it
+    if (l.text && this.tool === 'cutter') delete l.text; // cut: the words become a picture
+    if ((l.media || l.text) && this.tool !== 'cutter') {
+      // a video, sound or text layer is not painted on: the stroke goes onto a fresh layer above it
       const n = d.newLayer(d.active + 1);
       if (!n) { this.flashIcon('lock'); return null; }
       const i = d.indexOf(n);
@@ -654,6 +666,9 @@ export class App {
   }
 
   private key(e: KeyboardEvent, down: boolean) {
+    // typing in a text box or a layer's name: the keys are letters, not shortcuts
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if (e.code === 'Space') { this.space = down; e.preventDefault(); return; }
     if (!down) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -711,9 +726,12 @@ export class App {
     if ((e.pointerType === 'mouse' && e.button === 1) || this.space) { pr.mode = 'pan'; return; }
     if (e.altKey) { pr.mode = 'pick'; this.pickAt(e.clientX, e.clientY, true); return; }
 
-    if (this.waveFor) {
-      const r = this.waveRect();
-      if (r && e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { pr.mode = 'scrub'; this.scrubTo(e.clientX); return; }
+    {
+      // a finger on a sound wakes its button; on its running waves it moves through the music
+      const w = this.waveAt(e.clientX, e.clientY);
+      if (w) { this.waveFor = w.l; pr.mode = 'scrub'; this.scrubTo(e.clientX, e.clientY); return; }
+      const d = this.view.toDoc(e.clientX, e.clientY), ml = this.mediaLayerAt(d.x, d.y);
+      if (ml?.media?.kind === 'audio') ml.media.woke = performance.now();
     }
     // transform handles take priority
     if (this.float) {
@@ -788,7 +806,7 @@ export class App {
         for (const q of this.coalesced(e)) this.engine.add(q);
         break;
       case 'pick': this.pickAt(e.clientX, e.clientY, false); break;
-      case 'scrub': this.scrubTo(e.clientX); break;
+      case 'scrub': this.scrubTo(e.clientX, e.clientY); break;
       case 'pan': this.view.x += dx; this.view.y += dy; this.requestRender(); break;
       case 'xform': this.dragXform(e.clientX, e.clientY); break;
       case 'shape': this.dragShape(e.clientX, e.clientY); break;
@@ -864,7 +882,6 @@ export class App {
     if (this.resizeMode) { this.endResize(); return; }
     const ml = this.mediaLayerAt(p.x, p.y);
     if (ml) { this.toggleMedia(ml); return; }
-    if (this.waveFor) { this.waveFor = null; this.requestRender(); return; }
     const i = this.layerAt(p.x, p.y);
     if (i >= 0) this.startFloat(i, STUDIO && modifiers(this.primary ? [this.primary.id] : []).shift);
   }

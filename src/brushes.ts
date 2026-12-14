@@ -260,6 +260,13 @@ const TIPS: Record<string, TipGen> = {
     }
   }),
 
+  // a stamp from a picture (public-studio/stamps): drawn once it has arrived
+  img: (res, p) => withCanvas(res, (g, s) => {
+    const im = stampImgs.get(p.name as string);
+    if (im?.complete && im.naturalWidth) { g.drawImage(im, 0, 0, s, s); return; }
+    g.beginPath(); g.arc(s / 2, s / 2, s * 0.3, 0, Math.PI * 2); g.fill();
+  }),
+
   // a bird in flight, seen from the side: body, head, beak, tail and one raised wing
   bird: (res, p, r) => withCanvas(res, (g, s) => {
     const k = 0.85 + r() * 0.3, c = s / 2;
@@ -372,6 +379,24 @@ export function softTip(tip: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
+// ---------------------------------------------------------------- the sponge's stamps (pictures)
+export const STAMPS = [
+  'heart', 'star', 'butterfly', 'rose', 'daisy', 'hibiscus', 'orchid', 'dandelion',
+  'birch', 'ginkgo', 'monstera', 'fern', 'eucalyptus', 'bamboo', 'grass', 'wheat',
+  'bee', 'ladybug', 'beetle', 'caterpillar', 'hummingbird', 'swallow', 'eagle', 'owl',
+  'rabbit', 'fish', 'starfish', 'conch', 'nautilus', 'clam', 'paws', 'foot',
+  'pinecone', 'acorn', 'feather',
+];
+const stampImgs = new Map<string, HTMLImageElement>();
+/** Fetch the stamp pictures (Studio), so the sponge has them when it is first used. */
+export function loadStamps() {
+  for (const n of STAMPS) {
+    if (stampImgs.has(n)) continue;
+    const im = new Image(); im.src = `stamps/${n}.png`; stampImgs.set(n, im);
+    im.onerror = () => stampImgs.delete(n);
+  }
+}
+
 // Tip cache: one bitmap per (brush tip, resolution).
 const tipCache = new Map<string, HTMLCanvasElement>();
 const RES = [16, 32, 64, 128, 256, 512];
@@ -386,7 +411,8 @@ export function getTip(spec: TipSpec, size: number): HTMLCanvasElement {
   let c = tipCache.get(key);
   if (!c) {
     c = TIPS[spec.shape](res, spec, rng((spec.seed as number) || 7));
-    tipCache.set(key, c);
+    // a stamp whose picture has not arrived is not kept, so the real one is used once it has
+    if (spec.shape !== 'img' || stampImgs.get(spec.name as string)?.naturalWidth) tipCache.set(key, c);
   }
   return c;
 }
@@ -630,6 +656,21 @@ add(6, { shape: 'star', n: 5, inner: 0.45 }, { ...TEX, size: 26, spacing: 0.8, a
 add(6, { shape: 'star', n: 4, inner: 0.5 }, { ...TEX, size: 20, spacing: 1, angleMode: 'rand', scatter: 1, sizeJitter: 0.4 });
 add(6, { shape: 'leaf', n: 1 }, { ...TEX, size: 28, spacing: 0.9, angleMode: 'rand', scatter: 0.8, sizeJitter: 0.3 });
 add(6, { shape: 'flower' }, { ...TEX, size: 30, spacing: 0.9, angleMode: 'rand', scatter: 0.9, sizeJitter: 0.3 });
+// 11 · the sponge's stamps: scattered along the stroke, each a little bigger or smaller, turned and lighter or darker
+const STAMP: Partial<Brush> = { opacity: 1, flow: 1, spacing: 1.05, pSize: 0, pOpacity: 0, minSize: 1, angleMode: 'rand', sizeJitter: 0.55, opacityJitter: 0.55, scatter: 0.9, taperStart: 0, taperEnd: 0 };
+for (const name of STAMPS) add(11, { shape: 'img', name }, { ...STAMP, size: 40 });
+// 12 · felt-tip markers: even ink, overlaps darken
+const MK: Partial<Brush> = { opacity: 1, flow: 1, spacing: 0.06, pSize: 0.08, pOpacity: 0, minSize: 0.85, taperStart: 0, taperEnd: 0 };
+add(12, { shape: 'round', hard: 0.92 }, { ...MK, size: 2 });
+add(12, { shape: 'round', hard: 0.9 }, { ...MK, size: 5 });
+add(12, { shape: 'round', hard: 0.88 }, { ...MK, size: 10 });
+add(12, { shape: 'round', hard: 0.85 }, { ...MK, size: 18, opacity: 0.85, blend: 'multiply' });
+add(12, { shape: 'chisel', thick: 0.32 }, { ...MK, size: 16, angleMode: 'fixed', angle: 40 });
+add(12, { shape: 'chisel', thick: 0.3 }, { ...MK, size: 26, opacity: 0.45, blend: 'multiply', angleMode: 'fixed', angle: 40 });
+add(12, { shape: 'round', hard: 0.95 }, { ...MK, size: 9, pSize: 0.85, minSize: 0.2, taperStart: 0.5, taperEnd: 0.7, speedThin: 0.5 });
+add(12, { shape: 'square', w: 0.9 }, { ...MK, size: 14, angleMode: 'fixed', angle: 0, opacity: 0.9 });
+add(12, { shape: 'round', hard: 0.7 }, { ...MK, size: 24, opacity: 0.6, blend: 'multiply', grain: G('fine', 0.25, 0.5, 0.2) });
+add(12, { shape: 'round', hard: 0.9 }, { ...MK, size: 7, spacing: 1.8 });
 export const GROUP_COUNT = 10;
 /** The family a brush belongs to in the app in use: Studio's own split, or Sketch's original groups. */
 export const fam = (b: Brush) => (STUDIO ? b.sg ?? b.group : b.group);
@@ -638,7 +679,7 @@ export const brushesIn = (g: number) => BRUSHES.filter((b) => fam(b) === g);
 // Each tool keeps its own families. The pen has no brushes: its width and nib are set by the knobs and presets.
 // The geometric lines and shapes live under the ruler, so the technical group (8) stays with the eraser and stump only.
 export const TOOL_GROUPS: Record<string, number[]> = {
-  brush: [0], pastel: [4], charcoal: [10], pen: [], paint: [2, 3, 7], airbrush: [5, 9], sponge: [6],
+  brush: [0], pastel: [4], charcoal: [10], pen: [], paint: [2, 3, 7], airbrush: [5, 9], sponge: [11], marker: [12],
   smudge: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], eraser: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 };
 

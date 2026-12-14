@@ -1,7 +1,7 @@
 // Text-free interface: tool column, colour drop, size/opacity pads and glass panels.
 import type { App } from './app';
 import { Layer, Cmd } from './doc';
-import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam } from './brushes';
+import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps } from './brushes';
 import { previewStroke, Tool, Painter, PenWalker } from './stroke';
 import { STUDIO } from './config';
 import { createMedia, renderMedia } from './media';
@@ -115,15 +115,18 @@ export class UI {
   private cup!: HTMLButtonElement;
   private toolGrid = el('div', 'panel');
   private shapeGrid = el('div', 'shapegrid');
-  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'paint', 'knife', 'airbrush', 'sponge', 'pastel', 'charcoal', 'smudge', 'eraser', 'cutter', 'ruler'];
-  /** Painted icons that take the colour in hand; the cutter, the ruler and the charcoal (always black) keep their own. */
-  private static toolPic(t: Tool) { return t === 'cutter' || t === 'ruler' || t === 'charcoal' ? I.pic(t) : I.tpic(t); }
+  /** The tools column, top to bottom; the sponge and the eraser share its last row. */
+  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
+  /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
+  private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t) : I.tpic(t); }
   private buildDock() {
     const d = this.dock; d.id = 'dock';
     // read from the right: the easel (layers), the palette (colours), the tools cup
-    this.layersBtn = btn(I.pic('easel'));
+    // two pictures each: the easel's canvas is white while a tool is at work and shows the painting otherwise;
+    // the palette wears the colour in hand, and its three colours only while the work rests
+    this.layersBtn = btn(I.pic('easel') + I.pic('easel3').replace('class="pic"', 'class="pic alt"'));
     onTap(this.layersBtn, () => this.togglePanel(this.layers, () => this.refreshLayers()));
-    this.drop = btn(I.tpic('palette')); this.drop.id = 'drop'; this.drop.classList.add('palette');
+    this.drop = btn(I.tpic('palette') + I.pic('palette3').replace('class="pic"', 'class="pic alt"')); this.drop.id = 'drop'; this.drop.classList.add('palette');
     onTap(this.drop, () => this.togglePanel(this.colors, () => this.drawWheel()));
     this.cup = btn(I.pic('cup')); this.cup.id = 'cup';
     // one tap: the tools; two quick taps: put every tool down (the finger then moves the view and the layers)
@@ -135,7 +138,7 @@ export class UI {
       const open = this.toolGrid.classList.contains('open');
       this.app.commitFloat();
       this.closePanels();
-      if (!open) { tintAll(this.toolGrid, this.app.color, true); this.toolGrid.classList.add('open'); }
+      if (!open) { this.placeToolPanel(); tintAll(this.toolGrid, this.app.color, true); this.toolGrid.classList.add('open'); }
       this.cup.classList.toggle('on', !open);
     });
     d.append(this.cup, this.drop, this.layersBtn);
@@ -144,11 +147,16 @@ export class UI {
     this.hideable(d, 'down', 'dock');
 
     const g = this.toolGrid; g.id = 'toolgrid';
+    const pair = el('div', 'pair');
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       onTap(b, () => this.chooseTool(t));
-      this.toolBtns[t] = b; g.append(b);
+      this.toolBtns[t] = b;
+      (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
     }
+    g.append(pair);
+    addEventListener('resize', () => this.placeToolPanel());
+    loadStamps();
     g.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(g);
 
@@ -161,6 +169,18 @@ export class UI {
     }
     this.shapeGrid.append(lines, solids);
   }
+  private dockKey = '';
+  /** The easel shows its painting while the layers are open, a layer is lifted, or no tool is in hand; the palette its three colours only at rest. */
+  refreshDock() {
+    if (!STUDIO || !this.layersBtn) return;
+    const app = this.app, rest = app.idle && !app.float;
+    const lit = app.idle || !!app.float || this.layers.classList.contains('open');
+    const key = +rest + ',' + +lit;
+    if (key === this.dockKey) return;
+    this.dockKey = key;
+    this.layersBtn.classList.toggle('lit', lit);
+    this.drop.classList.toggle('rest', rest);
+  }
   private cupKey = '';
   /** With no tool in hand the cup holds all of them; otherwise it is empty but for the tool in hand, in its colour. */
   private refreshCup() {
@@ -172,11 +192,19 @@ export class UI {
     if (!key) { im.src = 'ui/cup.webp'; return; }
     cupWithTool(app.tool, app.color).then((u) => { if (this.cupKey === key) im.src = u; }, () => { this.cupKey = ''; setTimeout(() => this.refreshCup(), 1500); });
   }
-  /** A tool from the cup: it is taken at once, and its own list follows (the cutter needs none). */
+  /** The tools column stands over the cup; the list of the tool chosen opens to its right, over the palette and the easel. */
+  private placeToolPanel() {
+    if (!this.cup) return;
+    const r = this.cup.getBoundingClientRect(), st = this.root.style;
+    const colw = 74, rowh = Math.max(24, Math.min(34, Math.floor((innerHeight * 0.5 - 12) / 12)));
+    const x = Math.max(6, Math.min(innerWidth - 200, r.left + r.width / 2 - colw / 2));
+    st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
+  }
+  /** A tool from the cup: it is taken at once, and its own list follows to the right of the column (the cutter needs none). */
   private chooseTool(t: Tool) {
     this.app.setTool(t);
-    this.toolGrid.classList.remove('open');
     if (t === 'cutter') { this.closePanels(); return; }
+    this.placeToolPanel();
     this.brushes.classList.add('open');
     this.fillOptions();
   }
@@ -270,7 +298,7 @@ export class UI {
     for (const [k, b] of this.shapeBtns) b.classList.toggle('on', k === app.shape);
     if (!app.shape && this.rulerMenu.classList.contains('open')) this.rulerMenu.classList.remove('open');
     if (STUDIO) {
-      this.refreshCup();
+      this.refreshCup(); this.refreshDock();
       for (const t of UI.STUDIO_TOOLS) this.toolBtns[t].classList.toggle('on', !app.idle && t === app.tool);
     }
     this.refreshPads();
@@ -279,21 +307,25 @@ export class UI {
   flashPlus() { this.plusBtn.classList.remove('flash'); void this.plusBtn.offsetWidth; this.plusBtn.classList.add('flash'); }
 
   private togglePanel(p: HTMLElement, onOpen?: () => void) {
-    this.app.commitFloat();
+    // a selected layer stays selected while the layers or the colours are open (to recolour a text, to reach its T)
+    if (!(STUDIO && (p === this.layers || p === this.colors))) this.app.commitFloat();
     const open = !p.classList.contains('open');
     this.closePanels();
     if (open) { p.classList.add('open'); onOpen?.(); }
     this.layersBtn.classList.toggle('on', this.layers.classList.contains('open'));
     if (STUDIO) this.drop.classList.toggle('on', this.colors.classList.contains('open'));
+    this.refreshDock();
   }
   toggleBrushes() { this.togglePanel(this.brushes, () => this.fillOptions()); }
   closePanels(soft = false) {
     for (const p of soft ? [this.brushes, this.colors, this.exp, this.addMenu, this.toolGrid] : [this.brushes, this.colors, this.layers, this.exp, this.addMenu, this.toolGrid]) p.classList.remove('open');
+    this.toolGrid.classList.remove('aside'); this.brushes.classList.remove('wide');
     this.cup?.classList.remove('on');
     this.drop?.classList.toggle('on', false);
     this.scrim.classList.remove('open');
     this.layersBtn?.classList.toggle('on', this.layers.classList.contains('open'));
     if (!soft) this.menuFor = null;
+    this.refreshDock();
   }
 
   // ---------------------------------------------------------------- feedback
@@ -331,8 +363,8 @@ export class UI {
     this.idleTimer = window.setTimeout(() => { this.padV.classList.add('idle'); this.padH.classList.add('idle'); }, 2600);
   }
   private buildPads() {
-    this.padV = el('div', 'knob2 ball') as HTMLDivElement;
-    this.padH = el('div', 'knob2 cube') as HTMLDivElement;
+    this.padV = el('div', 'knob2 ball', '<img alt="" draggable="false">') as HTMLDivElement;
+    this.padH = el('div', 'knob2 cube', '<img alt="" draggable="false">') as HTMLDivElement;
     this.root.append(this.guideH, this.guideV, this.padV, this.padH);
     const SMAX = 600;
     const toV = (s: number) => Math.log(s) / Math.log(SMAX), fromV = (v: number) => Math.exp(clamp(v) * Math.log(SMAX));
@@ -387,6 +419,38 @@ export class UI {
     st.setProperty('--kh', rgbStr(shade(c, 0.3)));
     st.setProperty('--kl', rgbStr(shade(c, -0.18)));
     st.setProperty('--ko', lum > 200 ? 'rgba(0,0,0,.35)' : lum < 50 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.25)');
+    this.paintKnobs(c);
+  }
+  private knobKey = '';
+  /** The knobs are pictures in the colour in hand: a browser's dark mode darkens CSS colours, never pictures. */
+  private paintKnobs(c: RGB) {
+    const key = hex(c);
+    if (key === this.knobKey) return;
+    this.knobKey = key;
+    const d = 3, S = 34 * d, lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    const edge = lum > 200 ? 'rgba(0,0,0,.35)' : lum < 50 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)';
+    const draw = (ball: boolean) => {
+      const cv = makeCanvas(S, S), g = ctx2d(cv), r = (ball ? 11 : 9.5) * d, m = S / 2;
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 4 * d; g.shadowOffsetY = 2.5 * d;
+      g.beginPath();
+      if (ball) g.arc(m, m, r, 0, Math.PI * 2); else g.roundRect(m - r, m - r, 2 * r, 2 * r, 4.5 * d);
+      let gr: CanvasGradient;
+      if (ball) {
+        gr = g.createRadialGradient(m - r * 0.32, m - r * 0.44, 0, m, m, r);
+        gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.16, rgbStr(shade(c, 0.3)));
+        gr.addColorStop(0.42, rgbStr(c)); gr.addColorStop(0.82, rgbStr(c)); gr.addColorStop(1, rgbStr(shade(c, -0.18)));
+      } else {
+        gr = g.createLinearGradient(m - r, m - r, m + r, m + r);
+        gr.addColorStop(0, rgbStr(shade(c, 0.3))); gr.addColorStop(0.3, rgbStr(c)); gr.addColorStop(0.8, rgbStr(c)); gr.addColorStop(1, rgbStr(shade(c, -0.18)));
+      }
+      g.fillStyle = gr; g.fill();
+      g.restore();
+      g.lineWidth = d; g.strokeStyle = edge; g.stroke();
+      return cv.toDataURL('image/png');
+    };
+    (this.padV.firstChild as HTMLImageElement).src = draw(true);
+    (this.padH.firstChild as HTMLImageElement).src = draw(false);
   }
   private showPreview(size: boolean) {
     const s = this.app.set, app = this.app;
@@ -412,6 +476,7 @@ export class UI {
   private bbody = el('div', 'bbody');
   private klist = el('div', 'blist klist');
   private penBox = el('div', 'penopts');
+  private stampGrid = el('div', 'stampgrid');
   private stabEl!: HTMLElement;
   private buildBrushes() {
     const b = this.brushes; b.id = 'brushes';
@@ -445,7 +510,7 @@ export class UI {
       this.bbody.append(groups, this.blist);
     }
     this.stabEl = stab;
-    b.append(stab, this.penBox, this.bbody, this.klist, this.shapeGrid);
+    b.append(stab, this.penBox, this.bbody, this.klist, this.shapeGrid, this.stampGrid);
     b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(b);
   }
@@ -454,8 +519,14 @@ export class UI {
     const t = this.app.tool;
     this.knob.style.left = this.app.set.smooth * 100 + '%';
     this.brushes.dataset.tool = t;
-    const lists = STUDIO ? (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
+    const stamps = STUDIO && t === 'sponge';
+    const lists = STUDIO ? !stamps && (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
+    this.stampGrid.style.display = stamps ? '' : 'none';
+    // the stamps take the column's place too: four to a row
+    this.brushes.classList.toggle('wide', stamps);
+    this.toolGrid.classList.toggle('aside', stamps);
+    if (stamps) this.showStamps();
     this.klist.style.display = t === 'knife' ? '' : 'none';
     this.penBox.style.display = t === 'pen' ? '' : 'none';
     this.shapeGrid.style.display = t === 'ruler' ? '' : 'none';
@@ -465,6 +536,33 @@ export class UI {
     if (t === 'pen') this.showPen();
     if (t === 'ruler') for (const [k, b] of this.shapeBtns) b.classList.toggle('on', k === this.app.shape);
     tintAll(this.brushes, this.app.color, true);
+  }
+  /** The sponge's stamps, each drawn in the colour in hand (a picture, which no dark mode recolours). */
+  private stampInk = '';
+  private showStamps() {
+    const g = this.stampGrid, sel = this.app.set.brush, ink = rgbStr(this.app.color);
+    if (!g.childElementCount) {
+      for (const b of BRUSHES.filter((x) => fam(x) === 11)) {
+        const cell = el('div', 'stamp'), cv = makeCanvas(96, 96);
+        const im = new Image(); im.src = `stamps/${b.tip.name}.png`;
+        (cv as any).pic = im;
+        im.onload = () => { this.stampInk = ''; this.showStamps(); };
+        cell.append(cv); cell.dataset.id = String(b.id);
+        onTap(cell, () => this.pickBrush(b.id));
+        g.append(cell);
+      }
+    }
+    if (ink !== this.stampInk) {
+      this.stampInk = ink;
+      for (const cv of g.querySelectorAll('canvas')) {
+        const im = (cv as any).pic as HTMLImageElement, c2 = ctx2d(cv);
+        c2.globalCompositeOperation = 'source-over'; c2.clearRect(0, 0, 96, 96);
+        if (!im.complete || !im.naturalWidth) continue;
+        c2.drawImage(im, 0, 0, 96, 96);
+        c2.globalCompositeOperation = 'source-in'; c2.fillStyle = ink; c2.fillRect(0, 0, 96, 96);
+      }
+    }
+    for (const c of g.children) (c as HTMLElement).classList.toggle('sel', +(c as HTMLElement).dataset.id! === sel);
   }
   /** Studio: once a mark is chosen the list steps aside and the paper is free. */
   private picked() { if (STUDIO) this.closePanels(true); }
@@ -590,7 +688,8 @@ export class UI {
     this.blist.replaceChildren();
     const token = ++this.renderToken;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    const W = Math.max(160, this.blist.clientWidth || 180), H = 58;
+    const W = STUDIO ? Math.max(110, this.blist.clientWidth || 130) : Math.max(160, this.blist.clientWidth || 180);
+    const H = STUDIO ? parseFloat(this.root.style.getPropertyValue('--rowh')) || 32 : 58;
     const pending: [HTMLCanvasElement, number][] = [];
     for (const br of list) {
       let c = this.previews.get(br.id);
@@ -635,6 +734,7 @@ export class UI {
     this.app.savePrefs();
     this.refreshPads();
     for (const [bid, c] of this.previews) c.classList.toggle('sel', bid === id);
+    for (const c of this.stampGrid.children) (c as HTMLElement).classList.toggle('sel', +(c as HTMLElement).dataset.id! === id);
     if (this.app.tool === 'pen') this.penBox.querySelectorAll('.presets .ib').forEach((b) => b.classList.remove('on'));
     this.picked();
   }
@@ -842,9 +942,17 @@ export class UI {
         badges.append(eye);
       }
       if (l.locked) badges.insertAdjacentHTML('beforeend', I.iconLock(true));
+      if (l.name) { const nm = el('span', 'lname'); nm.textContent = l.name; row.append(nm); }
       row.append(badges);
+      if (STUDIO) {
+        // three dots: give the layer a name, a number or a sign
+        const dots = el('span', 'ldots', '<svg viewBox="0 0 8 24"><circle cx="4" cy="5" r="2.2"/><circle cx="4" cy="12" r="2.2"/><circle cx="4" cy="19" r="2.2"/></svg>');
+        onTap(dots, () => { this.renameFor = this.renameFor === l ? null : l; this.refreshLayers(); });
+        row.append(dots);
+      }
       this.rowEvents(row, l);
       this.llist.append(row);
+      if (this.renameFor === l) this.llist.append(this.renameRow(l));
       if (this.menuFor === l) this.llist.append(this.layerMenu(l));
     }
     // background
@@ -919,6 +1027,27 @@ export class UI {
     row.addEventListener('pointerup', end);
     row.addEventListener('pointercancel', end);
   }
+  private renameFor: Layer | null = null;
+  /** A field with the keyboard for the layer's name, and a tick to keep it (left empty, the name goes). */
+  private renameRow(l: Layer) {
+    const row = el('div', 'lrename');
+    const inp = el('input') as HTMLInputElement;
+    inp.type = 'text'; inp.dir = 'auto'; inp.maxLength = 24; inp.value = l.name ?? ''; inp.enterKeyHint = 'done';
+    const ok = btn(I.iconCheck());
+    const done = () => {
+      const v = inp.value.trim();
+      if (v) l.name = v; else delete l.name;
+      this.renameFor = null;
+      this.app.doc.emit('layers');
+      this.refreshLayers();
+    };
+    onTap(ok, done);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
+    inp.addEventListener('pointerdown', (e) => e.stopPropagation());
+    row.append(inp, ok);
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    return row;
+  }
   private layerMenu(l: Layer) {
     const app = this.app, doc = app.doc;
     const m = el('div', 'lmenu');
@@ -965,9 +1094,10 @@ export class UI {
     const l = doc.newLayer(i + 1);
     if (!l) return;
     l.ctx.drawImage(src.canvas, 0, 0); l.opacity = src.opacity; l.touch();
+    if (src.text) l.text = { ...src.text };
     if (src.media) {
       const sm = src.media;
-      createMedia(sm.kind, sm.blob).then((m) => { m.m = sm.m.translate(24 / this.app.view.s / sm.m.a, 24 / this.app.view.s / sm.m.d); m.w = sm.w; m.h = sm.h; m.peaks = sm.peaks; l.media = m; renderMedia(l); doc.emit('pixels'); });
+      createMedia(sm.kind, sm.blob).then((m) => { m.m = sm.m.translate(24 / this.app.view.s / sm.m.a, 24 / this.app.view.s / sm.m.d); m.w = sm.w; m.h = sm.h; m.peaks = sm.peaks; m.color = sm.color; l.media = m; renderMedia(l); doc.emit('pixels'); });
     }
     this.push({ bytes: 0, undo: () => { doc.layers.splice(doc.indexOf(l), 1); doc.active = i; doc.emit('layers'); }, redo: () => { doc.layers.splice(i + 1, 0, l); doc.active = i + 1; doc.emit('layers'); } });
     this.menuFor = null;

@@ -12,7 +12,21 @@ export interface Media {
   w: number; h: number;
   peaks?: Float32Array;
   ready: boolean;
+  /** Sound: the colour of its play button and waves, and when a finger last touched it. */
+  color?: { r: number; g: number; b: number };
+  woke?: number;
+  /** the button's lightness as last drawn */
+  shown?: number;
 }
+
+/** A sound's button is clear while touched and a moment after, then fades back. */
+export function soundAlpha(m: Media, now = performance.now()) {
+  const t = now - (m.woke ?? -1e9);
+  if (t < 1600) return 1;
+  return Math.max(0.3, 1 - ((t - 1600) / 700) * 0.7);
+}
+/** Where the waves lie beside the play button, in the sound's own units (they move and scale with it). */
+export const waveBox = (m: Media) => ({ x: m.w * 1.12, y: m.h * 0.12, w: m.w * 3.6, h: m.h * 0.76 });
 
 export function createMedia(kind: 'video' | 'audio', blob: Blob): Promise<Media> {
   return new Promise((res, rej) => {
@@ -76,9 +90,31 @@ export function renderMedia(l: Layer) {
     try { g.drawImage(m.el as HTMLVideoElement, 0, 0, w, h); } catch { /* not decodable yet */ }
     if (!playing(m)) playGlyph(g, w / 2, h / 2, Math.min(w, h) * 0.16, true);
   } else {
-    tile(g, w, h);
-    if (playing(m)) pauseGlyph(g, w / 2, h / 2, w * 0.2);
-    else playGlyph(g, w / 2 + w * 0.03, h / 2, w * 0.22, false);
+    // a play triangle on nothing; while the sound plays its waves run beside it, in the same colour and lightness
+    const a = soundAlpha(m), col = m.color ?? { r: 40, g: 40, b: 44 };
+    m.shown = a;
+    g.globalAlpha = a;
+    const c = `rgb(${col.r},${col.g},${col.b})`;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = w * 0.05; g.shadowOffsetY = w * 0.02;
+    g.fillStyle = c; g.strokeStyle = c; g.lineJoin = 'round'; g.lineWidth = w * 0.07;
+    g.beginPath(); g.moveTo(w * 0.24, h * 0.14); g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.24, h * 0.86); g.closePath();
+    g.fill(); g.stroke();
+    g.restore();
+    if (playing(m)) {
+      const r = waveBox(m), n = m.peaks?.length ?? 72, bw = r.w / n, mid = r.y + r.h / 2;
+      const t = (m.el.currentTime || 0) / (m.el.duration || 1);
+      for (let i = 0; i < n; i++) {
+        const v = m.peaks ? m.peaks[i] : 0.3 + 0.25 * Math.abs(Math.sin(i * 0.7));
+        const hh = Math.max(r.h * 0.04, v * r.h);
+        g.globalAlpha = a * (i / n < t ? 1 : 0.4);
+        g.fillStyle = c;
+        g.fillRect(r.x + i * bw + bw * 0.2, mid - hh / 2, Math.max(0.5, bw * 0.6), hh);
+      }
+      g.globalAlpha = a;
+      g.fillStyle = c;
+      g.fillRect(r.x + r.w * t - w * 0.012, r.y - h * 0.06, w * 0.024, r.h + h * 0.12);
+    }
   }
   g.restore();
   l.touch();

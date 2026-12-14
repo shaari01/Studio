@@ -6,6 +6,7 @@ import { Layer } from './doc';
 import { createMedia, renderMedia, loadPeaks, Media } from './media';
 import { rgbStr, makeCanvas, ctx2d, RGB, shade } from './util';
 import * as I from './icons';
+import { editText, renderText, TextSpec } from './text';
 
 const FONT = '"IBM Plex Sans Arabic", system-ui, sans-serif';
 const hasRtl = (s: string) => /[֐-ࣿיִ-ﻼ]/.test(s);
@@ -138,7 +139,8 @@ async function placeMedia(app: App, kind: 'video' | 'audio', f: Blob) {
     const s = Math.min((app.vw * 0.75 * k) / m.w, (app.vh * 0.6 * k) / m.h);
     m.m = new DOMMatrix().translateSelf(x - (m.w * s) / 2, y - (m.h * s) / 2).scaleSelf(s);
   } else {
-    m.w = m.h = 120 * k;
+    m.w = m.h = 64 * k;
+    m.color = { ...app.color }; m.woke = performance.now();
     m.m = new DOMMatrix().translateSelf(x - m.w / 2, y - m.h / 2);
     // do not land exactly on top of another video or sound
     for (const o of app.doc.layers) if (o.media && Math.abs(o.media.m.e - m.m.e) + Math.abs(o.media.m.f - m.m.f) < m.w) m.m = m.m.translate(0, m.h * 1.4);
@@ -185,28 +187,14 @@ async function fontReady(size: number, text: string) {
   try { await document.fonts.load(`400 ${size}px "IBM Plex Sans Arabic"`, text || 'ب'); await document.fonts.load(`700 ${size}px "IBM Plex Sans Arabic"`, text || 'ب'); } catch { /* fall back */ }
 }
 
+/** The T of the + menu: a new text, or — with a text layer selected — its words and font. */
 export function insertText(app: App) {
-  const ta = document.createElement('textarea');
-  ta.dir = 'auto'; ta.rows = 3; ta.style.color = rgbStr(app.color);
-  if (app.color.r + app.color.g + app.color.b > 600) ta.classList.add('darkbg');
-  editor('text', ta, async () => {
-    const text = ta.value.replace(/\s+$/, '');
-    if (!text.trim()) return;
-    const fs = Math.round(34 / app.view.s);
-    await fontReady(fs, text);
-    const m = makeCanvas(4, 4), mg = ctx2d(m);
-    mg.font = `400 ${fs}px ${FONT}`;
-    const lines = text.split('\n');
-    const pd = Math.ceil(fs * 0.3), lh = fs * 1.5, W = Math.ceil(Math.max(...lines.map((s) => mg.measureText(s).width))) + pd * 2, H = Math.ceil(lh * lines.length);
-    const c = makeCanvas(W, H), g = ctx2d(c);
-    g.font = mg.font; g.fillStyle = rgbStr(app.color); g.textBaseline = 'middle';
-    const rtl = hasRtl(text);
-    g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
-    lines.forEach((s, i) => g.fillText(s, rtl ? W - pd : pd, lh * (i + 0.5)));
-    const { x, y } = viewSpot(app);
-    addLayer(app, (l) => l.ctx.drawImage(c, Math.round(x - W / 2), Math.round(y - H / 2)));
-  });
-  setTimeout(() => ta.focus(), 30);
+  const f = app.float, l = f && f.layers.length === 1 && f.layers[0].text ? f.layers[0] : null;
+  editText(app, l);
+}
+export function placeTextLayer(app: App, spec: TextSpec) {
+  const l = addLayer(app, (x) => { x.text = spec; renderText(x); }, false);
+  if (l) app.startFloat(app.doc.indexOf(l));
 }
 
 export function insertNote(app: App) {

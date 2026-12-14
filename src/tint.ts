@@ -3,8 +3,8 @@
 import { RGB, makeCanvas, ctx2d } from './util';
 
 export const TINT_REF: Record<string, number> = {
-  pen: 0.325, brush: 0.221, paint: 0.451, knife: 0.398, smudge: 0.388, eraser: 0.984, palette: 0.406,
-  airbrush: 0.682, sponge: 0.431, pastel: 0.487,
+  pen: 0.231, brush: 0.16, marker: 0.429, paint: 0.428, knife: 0.45, palette: 0.406,
+  airbrush: 0.595, sponge: 0.391, pastel: 0.409,
   // the basic shapes and lines: grey, tinted in the colour in hand
   'sh-circle': 0.538, 'sh-dashed': 0.504, 'sh-dotted': 0.479, 'sh-hexagon': 0.535, 'sh-line': 0.525,
   'sh-square': 0.533, 'sh-star': 0.534, 'sh-triangle': 0.527, 'sh-wave': 0.449, 'sh-zigzag': 0.453,
@@ -84,10 +84,11 @@ export function tintAll(root: ParentNode, col: RGB, now = false) {
 // cup-back.png is the whole cup, cup-front.png only its front wall; the tool goes between them, entering the opening.
 const CUP = { cx: 132.8, cy: 118.7, rx: 54.8, ry: 9.3 };
 /** How each painted tool stands in the cup: turn (degrees), drawn size, and how far its centre sits above the opening. */
+// The painted tools lie flat with their tip to the left; standing in the cup they are turned tip-up.
 const STAND: Record<string, [number, number, number]> = {
-  pen: [150, 178, 6], brush: [150, 182, 8], paint: [150, 184, 8], knife: [150, 178, 6], airbrush: [150, 172, 4],
-  smudge: [150, 178, 6], cutter: [150, 166, 6], ruler: [150, 184, 8], eraser: [150, 150, 36], sponge: [12, 128, 50],
-  pastel: [150, 178, 6], charcoal: [150, 178, 6],
+  pen: [80, 168, 32], brush: [80, 172, 34], marker: [80, 168, 32], paint: [80, 172, 34], knife: [80, 168, 32],
+  airbrush: [80, 164, 28], smudge: [80, 168, 32], cutter: [80, 164, 30], ruler: [80, 172, 34], pastel: [80, 168, 32],
+  charcoal: [80, 168, 32], eraser: [78, 112, 30], sponge: [8, 120, 40],
 };
 const imgs = new Map<string, Promise<HTMLImageElement>>();
 const img = (u: string) => {
@@ -105,12 +106,14 @@ export async function cupWithTool(tool: string, col: RGB): Promise<string> {
   // the cup a little smaller and at the bottom, so the tool has room to stand up out of it
   const k = 0.8; g.translate((S * (1 - k)) / 2, S * (1 - k)); g.scale(k, k);
   g.drawImage(back, 0, 0, S, S);
-  const [rot, size, up] = STAND[tool] ?? [150, 190, -30];
+  const [rot, size, up] = STAND[tool] ?? [80, 168, 32];
   g.save();
   g.beginPath(); g.rect(0, 0, S, CUP.cy); g.ellipse(CUP.cx, CUP.cy, CUP.rx, CUP.ry, 0, 0, Math.PI * 2); g.clip();
   g.translate(CUP.cx + 4, CUP.cy - up); g.rotate((rot * Math.PI) / 180);
   g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6; g.shadowOffsetY = 3;
-  g.drawImage(t, -size / 2, -size / 2, size, size);
+  // the long side of the picture is the tool's length
+  const k2 = size / Math.max(t.naturalWidth, t.naturalHeight), w = t.naturalWidth * k2, h = t.naturalHeight * k2;
+  g.drawImage(t, -w / 2, -h / 2, w, h);
   g.restore();
   g.drawImage(front, 0, 0, S, S);
   const url = c.toDataURL('image/png');

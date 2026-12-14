@@ -14,6 +14,10 @@ export class Layer {
   version = 0; // bumps on every pixel change (autosave + thumbnails)
   /** Video or sound placed on this layer (Studio); its pixels are rendered from it. */
   media?: import('./media').Media;
+  /** Text placed on this layer (Studio): its pixels are drawn from it, so it can be edited and recoloured. */
+  text?: import('./text').TextSpec;
+  /** A name, number or sign the artist gave the layer. */
+  name?: string;
   constructor(w: number, h: number) {
     this.canvas = makeCanvas(w, h);
     this.ctx = ctx2d(this.canvas);

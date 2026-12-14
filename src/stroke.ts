@@ -5,7 +5,7 @@ import { RibbonWalker, ribbonTex, ribbonPreview } from './ribbon';
 import { Doc, Layer, History, pixelCmd } from './doc';
 import { RGB, rgbStr, clamp, lerp, makeCanvas, ctx2d, Rect, emptyRect, rectUnionPt, clipRect, rectUnion, rgbToHsv, hsvToRgb, rng } from './util';
 
-export type Tool = 'pen' | 'brush' | 'paint' | 'knife' | 'airbrush' | 'sponge' | 'pastel' | 'charcoal' | 'smudge' | 'eraser' | 'cutter' | 'ruler';
+export type Tool = 'pen' | 'brush' | 'paint' | 'knife' | 'airbrush' | 'sponge' | 'pastel' | 'charcoal' | 'marker' | 'smudge' | 'eraser' | 'cutter' | 'ruler';
 
 export interface InPt { x: number; y: number; p: number; tilt: number; az: number; t: number }
 type Pt = SPt;
@@ -13,19 +13,21 @@ type Pt = SPt;
 // ---------------------------------------------------------------- dab painter (shared with previews)
 const scratch = makeCanvas(64, 64);
 const sctx = ctx2d(scratch);
-const tintCache = new Map<string, HTMLCanvasElement>();
+// keyed by the tip itself, so a stamp drawn before its picture arrived is not reused once it has
+const tintCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
 
-function tinted(tip: HTMLCanvasElement, tipKey: string, color: string) {
-  const k = tipKey + color;
-  let c = tintCache.get(k);
+function tinted(tip: HTMLCanvasElement, _tipKey: string, color: string) {
+  let m = tintCache.get(tip);
+  if (!m) { m = new Map(); tintCache.set(tip, m); }
+  let c = m.get(color);
   if (!c) {
-    if (tintCache.size > 160) tintCache.clear();
+    if (m.size > 12) m.clear();
     c = makeCanvas(tip.width, tip.height);
     const g = ctx2d(c);
     g.drawImage(tip, 0, 0);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
-    tintCache.set(k, c);
+    m.set(color, c);
   }
   return c;
 }
