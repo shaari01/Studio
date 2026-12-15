@@ -8,6 +8,12 @@ export const TINT_REF: Record<string, number> = {
   // the basic shapes and lines: grey, tinted in the colour in hand
   'sh-circle': 0.538, 'sh-dashed': 0.504, 'sh-dotted': 0.479, 'sh-hexagon': 0.535, 'sh-line': 0.525,
   'sh-square': 0.533, 'sh-star': 0.534, 'sh-triangle': 0.527, 'sh-wave': 0.449, 'sh-zigzag': 0.453,
+  'sh-heart': 0.531, 'sh-diamond': 0.53, 'sh-parallelogram': 0.525, 'sh-crescent': 0.507, 'sh-spade': 0.513,
+  'sh-club': 0.516, 'sh-arrowup': 0.517, 'sh-arrowdown': 0.515, 'sh-arrowleft': 0.514, 'sh-arrowright': 0.516,
+  'sh-move': 0.5, 'sh-cloud': 0.524, 'sh-bubble': 0.521, 'sh-bolt': 0.521, 'sh-pentagon': 0.525,
+  'sh-octagon': 0.526, 'sh-trapezoid': 0.521, 'sh-ellipse': 0.527, 'sh-drop': 0.517, 'sh-leaf': 0.527,
+  'sh-burst': 0.527, 'sh-crown': 0.505, 'sh-shield': 0.522, 'sh-bookmark': 0.517, 'sh-infinity': 0.494,
+  'sh-spiral': 0.493, 'sh-dblarrow': 0.487, 'sh-uturn': 0.491, 'sh-refresh': 0.493, 'sh-diagarrow': 0.494,
 };
 
 interface Src { base: ImageData; mask: Uint8ClampedArray; w: number; h: number }
@@ -57,7 +63,7 @@ export async function tintedUrl(name: string, col: RGB): Promise<string> {
   }
   const c = makeCanvas(s.w, s.h); ctx2d(c).putImageData(img, 0, 0);
   const url = c.toDataURL('image/png');
-  if (out.size > 60) out.clear();
+  if (out.size > 160) out.clear();
   out.set(key, url);
   return url;
 }

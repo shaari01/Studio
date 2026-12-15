@@ -387,10 +387,21 @@ export const STAMPS = [
   'rabbit', 'fish', 'starfish', 'conch', 'nautilus', 'clam', 'paws', 'foot',
   'pinecone', 'acorn', 'feather',
 ];
+/** Stamps added later: appended after every other brush so earlier brush ids stay the same. */
+export const STAMPS2 = [
+  'pine', 'palm', 'oakleaf', 'maple', 'cactus', 'mushroom', 'acorn2', 'blossom',
+  'tulip', 'wheat2', 'dragonfly', 'ant', 'spider', 'snail', 'turtle', 'frog',
+  'dolphin', 'whale', 'seahorse', 'crab', 'flamingo', 'swan', 'penguin', 'peacock',
+  'deer', 'fox', 'squirrel', 'hedgehog', 'sun', 'moon', 'rose2', 'lotus',
+  'sunflower', 'clover', 'ivy', 'pinecone2', 'dandelion2', 'willow', 'waterlily', 'grasshopper',
+  'caterpillar2', 'bee2', 'octopus', 'jellyfish', 'pearl', 'manta', 'shark', 'lobster',
+  'pelican', 'heron', 'kingfisher', 'elephant', 'bear', 'rabbit2', 'chameleon', 'koala',
+  'snake', 'birdbranch', 'mountains', 'snowflake',
+];
 const stampImgs = new Map<string, HTMLImageElement>();
 /** Fetch the stamp pictures (Studio), so the sponge has them when it is first used. */
 export function loadStamps() {
-  for (const n of STAMPS) {
+  for (const n of [...STAMPS, ...STAMPS2]) {
     if (stampImgs.has(n)) continue;
     const im = new Image(); im.src = `stamps/${n}.png`; stampImgs.set(n, im);
     im.onerror = () => stampImgs.delete(n);
@@ -671,6 +682,7 @@ add(12, { shape: 'round', hard: 0.95 }, { ...MK, size: 9, pSize: 0.85, minSize: 
 add(12, { shape: 'square', w: 0.9 }, { ...MK, size: 14, angleMode: 'fixed', angle: 0, opacity: 0.9 });
 add(12, { shape: 'round', hard: 0.7 }, { ...MK, size: 24, opacity: 0.6, blend: 'multiply', grain: G('fine', 0.25, 0.5, 0.2) });
 add(12, { shape: 'round', hard: 0.9 }, { ...MK, size: 7, spacing: 1.8 });
+for (const name of STAMPS2) add(11, { shape: 'img', name }, { ...STAMP, size: 40 });
 export const GROUP_COUNT = 10;
 /** The family a brush belongs to in the app in use: Studio's own split, or Sketch's original groups. */
 export const fam = (b: Brush) => (STUDIO ? b.sg ?? b.group : b.group);

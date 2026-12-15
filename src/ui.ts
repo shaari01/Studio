@@ -8,7 +8,7 @@ import { createMedia, renderMedia } from './media';
 import * as I from './icons';
 import { tintAll, cupWithTool } from './tint';
 import { preloadRibbons, ribbonReady } from './ribbon';
-import { SHAPES, ShapeKind, isLine } from './shapes';
+import { SHAPES, BASIC_SHAPES, ShapeKind, isLine } from './shapes';
 import { modifiers } from './mods';
 import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
 import { renderObj } from './free';
@@ -161,14 +161,26 @@ export class UI {
     g.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(g);
 
-    // lines on top (straight, zigzag, wave), the solid shapes under them
-    const lines = el('div', 'shaperow'), solids = el('div', 'shaperow');
-    for (const k of SHAPES) {
-      const b = btn(I.tpic('sh-' + k));
-      onTap(b, () => { this.app.armShape(k as ShapeKind); this.closePanels(); });
-      this.shapeBtns.set(k, b); (isLine(k as ShapeKind) ? lines : solids).append(b);
+    // Studio: three to a row in fine-ruled cells, like the sponge's stamps, the lines first
+    if (STUDIO) {
+      this.shapeGrid.classList.add('stampgrid');
+      this.shapeGrid.addEventListener('pointerdown', (e) => e.stopPropagation());
+      for (const k of SHAPES) {
+        const cell = el('div', 'stamp'), b = btn(I.tpic('sh-' + k));
+        cell.append(b);
+        onTap(cell, () => { this.app.armShape(k as ShapeKind); this.closePanels(); });
+        this.shapeBtns.set(k, b); this.shapeGrid.append(cell);
+      }
+    } else {
+      // lines on top (straight, zigzag, wave), the solid shapes under them
+      const lines = el('div', 'shaperow'), solids = el('div', 'shaperow');
+      for (const k of BASIC_SHAPES) {
+        const b = btn(I.tpic('sh-' + k));
+        onTap(b, () => { this.app.armShape(k as ShapeKind); this.closePanels(); });
+        this.shapeBtns.set(k, b); (isLine(k as ShapeKind) ? lines : solids).append(b);
+      }
+      this.shapeGrid.append(lines, solids);
     }
-    this.shapeGrid.append(lines, solids);
   }
   private dockKey = '';
   /** The easel shows its painting while the layers are open, a layer is lifted, or no tool is in hand; the palette its three colours only at rest. */
@@ -227,7 +239,7 @@ export class UI {
     if (!m.childElementCount) {
       m.id = 'rulermenu';
       m.addEventListener('pointerdown', (e) => e.stopPropagation());
-      for (const k of SHAPES) {
+      for (const k of BASIC_SHAPES) {
         const b = btn(I.pic('sh-' + k));
         onTap(b, () => { this.app.armShape(this.app.shape === k ? null : k); });
         this.shapeBtns.set(k, b);
@@ -558,11 +570,12 @@ export class UI {
     if (lists) this.showList(STUDIO ? -1 : BRUSHES[this.app.set.brush]?.group ?? 0);
     if (t === 'knife') this.showKnives();
     if (t === 'pen') this.showPen();
-    if (t === 'ruler') for (const [k, b] of this.shapeBtns) b.classList.toggle('on', k === this.app.shape);
+    if (t === 'ruler') for (const [k, b] of this.shapeBtns) { b.classList.toggle('on', k === this.app.shape); b.parentElement?.classList.toggle('sel', STUDIO && k === this.app.shape); }
     tintAll(this.brushes, this.app.color, true);
   }
   /** The sponge's stamps, each drawn in the colour in hand (a picture, which no dark mode recolours). */
   private stampInk = '';
+  private stampRedraw = 0;
   private showStamps() {
     const g = this.stampGrid, sel = this.app.set.brush, ink = rgbStr(this.app.color);
     if (!g.childElementCount) {
@@ -570,7 +583,7 @@ export class UI {
         const cell = el('div', 'stamp'), cv = makeCanvas(96, 96);
         const im = new Image(); im.src = `stamps/${b.tip.name}.png`;
         (cv as any).pic = im;
-        im.onload = () => { this.stampInk = ''; this.showStamps(); };
+        im.onload = () => { this.stampInk = ''; if (!this.stampRedraw) this.stampRedraw = requestAnimationFrame(() => { this.stampRedraw = 0; this.showStamps(); }); };
         cell.append(cv); cell.dataset.id = String(b.id);
         onTap(cell, () => this.pickBrush(b.id));
         g.append(cell);

@@ -12,7 +12,7 @@ import { View, composite, FloatLayer } from './view';
 import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr } from './util';
 import { P, boxCorners, isAffine, affineOf, drawQuad, inQuad } from './warp';
 import { modifiers, wasModifier, markModifier, heldIds } from './mods';
-import { ShapeKind, shapeBox, lineEnds, tracePath, isLine, linePoints, lineDash } from './shapes';
+import { ShapeKind, shapeBox, lineEnds, tracePath, isLine, linePoints, lineDash, shapePaths } from './shapes';
 import { saveDoc, prefs } from './storage';
 import type { UI } from './ui';
 
@@ -595,6 +595,13 @@ export class App {
   private paintShape(g: CanvasRenderingContext2D, S: { a: P; b: P; shift: boolean; alt: boolean }) {
     g.globalAlpha = this.tools.ruler.opacity;
     g.fillStyle = g.strokeStyle = rgbStr(this.color);
+    const P = isLine(this.shape!) ? null : shapePaths(this.shape!, shapeBox(this.shape!, S.a, S.b, S.shift, S.alt));
+    if (P) {
+      if (P.fill) g.fill(P.fill);
+      if (P.stroke) { g.lineWidth = Math.max(1, P.lw); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(P.stroke); }
+      g.globalAlpha = 1;
+      return;
+    }
     this.traceShape(g, S);
     if (isLine(this.shape!)) {
       const w = this.lineWidth();
