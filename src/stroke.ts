@@ -417,7 +417,8 @@ export class StrokeEngine {
   private makeWalker() {
     const { tool, brush, st, layer } = this;
     const target = tool === 'smudge' ? layer!.ctx : this.bufCtx;
-    const b = tool === 'paint' ? opaque(brush) : brush;
+    // the sponge's stamps: smoother lays them closer and thicker, rougher spreads them apart
+    const b = tool === 'paint' ? opaque(brush) : tool === 'sponge' && brush.tip.shape === 'img' ? { ...brush, spacing: brush.spacing * 2 ** ((0.5 - st.smooth) * 3) } : brush;
     const flow = tool === 'smudge' ? 1 : b.flow;
     this.painter = new Painter({ brush: b, color: this.color, size: st.size, flow, soft: tool === 'paint' }, target, this.sampler);
     if (this.ribbon) {

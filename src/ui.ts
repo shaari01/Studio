@@ -534,7 +534,7 @@ export class UI {
     this.klist.style.display = t === 'knife' ? '' : 'none';
     this.penBox.style.display = t === 'pen' ? '' : 'none';
     this.shapeGrid.style.display = t === 'ruler' ? '' : 'none';
-    this.stabEl.style.display = t === 'ruler' || (STUDIO && t === 'pen') ? 'none' : '';
+    this.stabEl.style.display = t === 'ruler' ? 'none' : '';
     if (lists) this.showList(STUDIO ? -1 : BRUSHES[this.app.set.brush]?.group ?? 0);
     if (t === 'knife') this.showKnives();
     if (t === 'pen') this.showPen();
@@ -650,8 +650,11 @@ export class UI {
     const tilt = el('div', 'track tilt', '<div class="rail"></div>');
     const tk = el('div', 'knob'); tilt.append(tk);
     const thumb = el('div', 'nibthumb', '<div></div>');
+    // Studio: a metal ball rides the ring at the nib's angle, as on the smooth/rough rail
+    const dk = el('div', 'dk'); if (STUDIO) dial.append(dk);
     const paint = () => {
       nib.style.transform = `rotate(${app.pen.angle}deg)`;
+      dk.style.transform = `rotate(${app.pen.angle}deg) translateX(var(--dr))`;
       tk.style.left = app.pen.tilt * 100 + '%';
       const th = 3 + app.pen.tilt * 18, len = 34 * (1 - 0.5 * app.pen.tilt);
       const d = thumb.firstChild as HTMLElement;
@@ -676,7 +679,8 @@ export class UI {
     if (STUDIO) {
       // the dial in the middle; the breadth under it, from fine to broad
       const brow = el('div', 'nibrow breadth');
-      brow.append(el('span', 'thin'), tilt, el('span', 'thick'));
+      brow.append(el('span', 'thin', '<svg viewBox="0 0 28 28"><path d="M4 18 Q14 6 24 12" fill="none" stroke-width="1.6" stroke-linecap="round"/></svg>'), tilt,
+        el('span', 'thick', '<svg viewBox="0 0 28 28"><path d="M5 18 Q14 6 23 12" fill="none" stroke-width="6" stroke-linecap="round"/></svg>'));
       const drow = el('div', 'nibrow dialrow'); drow.append(dial);
       box.append(drow, brow);
     } else { row.append(dial, tilt, thumb); box.append(row); }
@@ -953,7 +957,7 @@ export class UI {
     }
   }
   private thumbSize() {
-    const d = this.app.doc, H = 54, W = clamp((d.w / d.h) * H, 30, 110);
+    const d = this.app.doc, H = STUDIO ? 42 : 54, W = clamp((d.w / d.h) * H, STUDIO ? 24 : 30, STUDIO ? 70 : 110);
     return { W, H };
   }
   private thumbFor(l: Layer) {
@@ -1072,6 +1076,8 @@ export class UI {
             this.menuFor = null; app.startFloat(i);
             // an empty layer has nothing to frame: a second tap opens its menu all the same
             if (!app.floatHas(l)) { doc.active = i; if (was && !this.held) this.menuFor = l; }
+            // a layer chosen to work on: the list steps aside and leaves the paper free
+            if (!was) { this.closePanels(); return; }
           } else { app.commitFloat(); doc.active = i; this.menuFor = this.held ? null : l; }
           this.refreshLayers();
           return;

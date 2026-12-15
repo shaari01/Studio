@@ -115,13 +115,14 @@ export async function cupWithTool(tool: string, col: RGB): Promise<string> {
   const key = tool + (tinted ? ':' + col.r + ',' + col.g + ',' + col.b : '');
   const hit = cups.get(key); if (hit) return hit;
   const [back, front, t] = await Promise.all([img('ui/cup-back.png'), img('ui/cup-front.png'), tinted ? tintedUrl(tool, col).then(img) : img(`ui/${tool}.webp`)]);
-  const S = 256, c = makeCanvas(S, S), g = ctx2d(c);
-  // the cup a little smaller and at the bottom, so the tool has room to stand up out of it
-  const k = 0.8; g.translate((S * (1 - k)) / 2, S * (1 - k)); g.scale(k, k);
+  const S = 256, c = makeCanvas(402, 640), g = ctx2d(c);
+  // drawn in the frame of cup.webp (the cup with its three tools), the cup body exactly as wide and as low,
+  // so the dock icon keeps its size whichever tool is in hand
+  g.scale(2, 2); g.translate(-69.5, -8.5); g.scale(1.262, 1.262);
   g.drawImage(back, 0, 0, S, S);
-  const [rot, size, up] = STAND[tool] ?? [80, 168, 32];
+  const [rot, size0, up] = STAND[tool] ?? [80, 168, 32], size = size0 * 0.9;
   g.save();
-  g.beginPath(); g.rect(0, 0, S, CUP.cy); g.ellipse(CUP.cx, CUP.cy, CUP.rx, CUP.ry, 0, 0, Math.PI * 2); g.clip();
+  g.beginPath(); g.rect(-200, -200, S + 400, CUP.cy + 200); g.ellipse(CUP.cx, CUP.cy, CUP.rx, CUP.ry, 0, 0, Math.PI * 2); g.clip();
   g.translate(CUP.cx + 4, CUP.cy - up); g.rotate((rot * Math.PI) / 180);
   g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6; g.shadowOffsetY = 3;
   // the long side of the picture is the tool's length

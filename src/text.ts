@@ -125,6 +125,14 @@ export function editText(app: App, layer: Layer | null) {
   const strip = el('div', 'fontstrip');
   wrap.append(bar, box, strip);
   ui.append(scrim, wrap);
+  // editing a text: the box opens where the words are and they are hidden meanwhile, so nothing shows twice;
+  // only when that place would sit under the keyboard does the box stay near the top
+  let hid = false;
+  if (layer && old) {
+    const p = app.view.toScreen(old.m[4], old.m[5]);
+    wrap.style.top = Math.max(8, Math.min(innerHeight * 0.32, p.y - 52)) + 'px';
+    layer.visible = false; hid = true; app.requestRender();
+  }
   for (const e of [wrap, scrim]) e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
   const fit = () => {
@@ -147,7 +155,7 @@ export function editText(app: App, layer: Layer | null) {
   };
   FONTS.forEach((f, i) => {
     const b = el('button', 'fs') as HTMLButtonElement; b.type = 'button';
-    b.style.font = fontOf(i, 22); b.style.color = rgbStr(color);
+    b.style.font = fontOf(i, 16); b.style.color = rgbStr(color);
     b.dir = 'auto';
     b.addEventListener('click', () => { setFont(i); ta.focus(); });
     strip.append(b);
@@ -158,7 +166,7 @@ export function editText(app: App, layer: Layer | null) {
   // fonts arrive a little after the strip shows: measure again once they have
   document.fonts?.ready.then(fit);
 
-  const close = () => { wrap.remove(); scrim.remove(); };
+  const close = () => { wrap.remove(); scrim.remove(); if (hid && layer) { layer.visible = true; hid = false; app.requestRender(); } };
   no.addEventListener('click', close);
   scrim.addEventListener('click', close);
   yes.addEventListener('click', async () => {

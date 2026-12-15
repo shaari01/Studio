@@ -39,12 +39,60 @@ function checkerPattern(g: CanvasRenderingContext2D) {
 
 export interface FloatLayer { layers: Layer[]; box: Rect; q: P[]; m: DOMMatrix | null }
 
-export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number, vw: number, vh: number, float: FloatLayer | null) {
+/** One picture of everything that does not move, between the layers that do (a playing sound or video, a moving picture). */
+let cache: { key: string; segs: HTMLCanvasElement[]; live: Layer[] } | null = null;
+const MAX_LIVE = 3;
+
+/**
+ * Draw the paper and its layers. With `animating` (only media are changing) the still layers are drawn once into
+ * screen-sized pictures and reused, so a playing sound costs a few copies a frame instead of every layer again:
+ * redrawing them all, sixty times a second, is what made phones stutter and the screen shake while music played.
+ */
+export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number, vw: number, vh: number, float: FloatLayer | null, animating = false) {
+  const live = doc.layers.filter((l) => l.visible && l.media?.ready);
+  if (!animating || float || !live.length || live.length > MAX_LIVE) { cache = null; drawAll(g, doc, view, dpr, vw, vh, float); return; }
+  const key = [view.x, view.y, view.s, view.r, dpr, vw, vh, doc.bgColor, doc.bgVisible, doc.w, doc.h,
+    ...doc.layers.map((l) => l.id + ':' + l.version + ':' + +l.visible + ':' + l.opacity + (l.media ? 'M' : ''))].join('|');
+  const W = Math.round(vw * dpr), H = Math.round(vh * dpr);
+  if (!cache || cache.key !== key) {
+    const segs = cache?.segs ?? [];
+    for (let i = 0; i <= live.length; i++) {
+      let c = segs[i];
+      if (!c) { c = makeCanvas(W, H); segs[i] = c; }
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const cg = ctx2d(c);
+      cg.setTransform(1, 0, 0, 1, 0, 0); cg.clearRect(0, 0, W, H);
+      // segment i: the layers between live layer i-1 and live layer i (the first also holds the paper)
+      const from = i === 0 ? 0 : doc.layers.indexOf(live[i - 1]) + 1, to = i === live.length ? doc.layers.length : doc.layers.indexOf(live[i]);
+      drawAll(cg, doc, view, dpr, vw, vh, null, i === 0, doc.layers.slice(from, to));
+    }
+    segs.length = live.length + 1;
+    cache = { key, segs, live };
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.drawImage(cache.segs[0], 0, 0);
+  const base = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiplySelf(view.matrix()), now = performance.now();
+  live.forEach((l, i) => {
+    g.save();
+    g.setTransform(base); g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.globalAlpha = l.opacity;
+    g.setTransform(base.multiply(l.media!.m));
+    drawMedia(g, l.media!, now);
+    g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(cache!.segs[i + 1], 0, 0);
+  });
+}
+
+function drawAll(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number, vw: number, vh: number, float: FloatLayer | null, paper = true, only?: Layer[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  g.fillStyle = '#2a2a2c'; g.fillRect(0, 0, vw, vh);
   const m = view.matrix();
   const base = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiplySelf(m);
+  if (paper) {
+  g.fillStyle = '#2a2a2c'; g.fillRect(0, 0, vw, vh);
   g.setTransform(base);
   // paper shadow
   g.save();
@@ -61,13 +109,15 @@ export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr
     g.fillStyle = checkerPattern(g); g.fill();
     g.restore();
   }
+  }
+  g.setTransform(base);
   g.imageSmoothingEnabled = view.s < 2;
   g.imageSmoothingQuality = 'high';
   // clip to the paper so floating/transformed content does not spill out
   g.save();
   g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
   const now = performance.now();
-  for (const l of doc.layers) {
+  for (const l of only ?? doc.layers) {
     if (!l.visible) continue;
     g.globalAlpha = l.opacity;
     const fl = !!float && float.layers.includes(l), md = l.media;

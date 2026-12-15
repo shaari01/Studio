@@ -146,8 +146,10 @@ export class App {
   }
   requestRender() { this.dirtyRender = true; this.ui?.refreshDock(); }
   private loop = () => {
+    let still = !this.engine.active; // only media are moving: the compositor may reuse its picture of the rest
     if (this.engine.active) { this.engine.flush(); this.dirtyRender = true; }
     const now = performance.now();
+    const before = this.dirtyRender;
     for (const l of this.doc.layers) {
       const m = l.media;
       if (!m) continue;
@@ -157,9 +159,10 @@ export class App {
       if (this.floatHas(l)) m.woke = now;
       if (playing(m) || Math.abs((m.shown ?? 1) - soundAlpha(m, now)) > 0.01) this.dirtyRender = true;
     }
+    if (before || this.shapeDrag || this.resizeMode) still = false;
     if (this.dirtyRender) {
       this.dirtyRender = false;
-      composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer());
+      composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer(), still);
       this.drawOverlays();
     }
     requestAnimationFrame(this.loop);
