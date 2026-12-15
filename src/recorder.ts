@@ -16,6 +16,7 @@ const IC = {
   cam: svg('<circle cx="24" cy="18" r="8" fill="none" stroke="#f2f2f4" stroke-width="3.5"/><path d="M9 39 c2-9 9-12 15-12 s13 3 15 12" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round"/>'),
   pen: svg('<path d="M12 36 l3-10 L31 10 l7 7 L22 33 Z" fill="none" stroke="#f2f2f4" stroke-width="3.2" stroke-linejoin="round"/><path d="M27 14 l7 7" stroke="#f2f2f4" stroke-width="3.2"/><path d="M10 40 h14" stroke="#ff9f0a" stroke-width="3.5" stroke-linecap="round"/>'),
   close: svg('<path d="M15 15 L33 33 M33 15 L15 33" stroke="#f2f2f4" stroke-width="4" stroke-linecap="round"/>'),
+  share: svg('<path d="M24 8 v22 M15 16 l9-9 9 9" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 24 v13 a3 3 0 0 0 3 3 h18 a3 3 0 0 0 3-3 v-13" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round"/>'),
   save: `<img class="pic" src="ui/s-mp4.webp" alt="" draggable="false">`,
 };
 
@@ -202,9 +203,24 @@ export function openRecorder(app: App) {
     rec = null;
     // the film is ready: one tap keeps it (sharing needs a fresh touch)
     bar.classList.remove('live'); bar.classList.add('done');
-    bar.replaceChildren(bClose, el('span', 'rtime', time.textContent || ''), bSave);
-    bSave.onclick = async () => { await deliver(file); close(); };
+    const bShare = el('button', 'rb', IC.share);
+    bar.replaceChildren(bClose, el('span', 'rtime', time.textContent || ''), bShare, bSave);
+    // kept on the device (the Downloads folder, seen in the gallery), or sent with the share sheet
+    bSave.onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      bSave.classList.add('on');
+      saved = true;
+    };
+    bShare.onclick = async () => {
+      const nav = navigator as any;
+      if (nav.canShare?.({ files: [file] })) { try { await nav.share({ files: [file] }); } catch { /* closed */ } }
+      else await deliver(file);
+    };
   };
+  let saved = false;
   const bSave = el('button', 'rb save', IC.save);
 
   bRec.addEventListener('click', () => { if (!rec) start(); else stop(); });
@@ -214,6 +230,11 @@ export function openRecorder(app: App) {
     else if (rec.state === 'paused') { rec.resume(); paused += performance.now() - pausedAt; pausedAt = 0; bPause.innerHTML = IC.pause; bar.classList.remove('paused'); }
   });
   const close = () => {
+    // a film made but not yet kept: one more tap on ✕ lets it go
+    if (bar.classList.contains('done') && !saved && !bClose.classList.contains('sure')) {
+      bClose.classList.add('sure'); bSave.classList.add('nudge'); setTimeout(() => { bClose.classList.remove('sure'); bSave.classList.remove('nudge'); }, 2500);
+      return;
+    }
     if (rec) { rec.onstop = null; stop(); }
     cancelAnimationFrame(raf); clearInterval(timer);
     screen?.getTracks().forEach((t) => t.stop()); mic?.getTracks().forEach((t) => t.stop());

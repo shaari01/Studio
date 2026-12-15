@@ -71,7 +71,9 @@ export class App {
   constructor(doc: Doc) {
     this.doc = doc;
     this.canvas = document.getElementById('view') as HTMLCanvasElement;
-    this.g = this.canvas.getContext('2d', { alpha: false, desynchronized: true }) as CanvasRenderingContext2D;
+    // not "desynchronized": that low-latency mode draws straight onto the glass, so a phone could show a frame
+    // half drawn (the paper with only its lower layers, or a band missing) — the flashing seen while working
+    this.g = this.canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     this.engine = new StrokeEngine(doc, this.history);
     // a family that this app does not have (charcoal in Sketch) falls back to the first brush
     const def = (g: number, i: number) => (BRUSHES.filter((b) => fam(b) === g)[i] ?? BRUSHES[0]).id;
@@ -426,6 +428,7 @@ export class App {
     if (l.locked) { this.ui.refreshLayers(); this.flashIcon('lock'); return; }
     let layers = [l];
     if (add) layers = [...prev.filter((x) => this.doc.indexOf(x) >= 0 && !x.locked), l];
+    layers = layers.filter((x) => !x.locked); // a locked layer never moves, whatever else is taken
     let box: Rect | null = null;
     for (const x of layers) {
       const b = freeOf(x) ? freeBox(x) : this.contentBox(x);
@@ -489,6 +492,7 @@ export class App {
     let bytes = 0;
     const doc = this.doc;
     for (const l of f.layers) {
+      if (l.locked) continue;
       if (l.text && m) {
         // text keeps its words: it is moved and turned, then drawn again sharp
         const t0 = l.text, t1 = { ...t0, m: (() => { const x = m.multiply(new DOMMatrix(t0.m)); return [x.a, x.b, x.c, x.d, x.e, x.f]; })() };
@@ -672,8 +676,8 @@ export class App {
     }
     let l = d.layers[d.active];
     if (l.text && this.tool === 'cutter') delete l.text; // cut: the words become a picture
-    // a kept picture wholly on the paper takes paint (it becomes a plain picture); one beside the paper keeps itself
-    if (freeOf(l) === 'obj' && (this.tool === 'cutter' || !offPaper(l, d.w, d.h))) delete l.obj;
+    // a kept picture is never painted on (the paint goes onto a fresh layer above it, so it moves alone); the knife cuts it
+    if (freeOf(l) === 'obj' && this.tool === 'cutter') delete l.obj;
     if ((l.media || l.text || l.obj) && this.tool !== 'cutter') {
       // a video, sound, text or kept picture is not painted on: the stroke goes onto a fresh layer above it
       const n = d.newLayer(d.active + 1);
