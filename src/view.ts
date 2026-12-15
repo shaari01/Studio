@@ -128,6 +128,8 @@ function drawAll(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number,
       // playing, and in sight beside the paper too, where one may keep them to draw from
       g.imageSmoothingEnabled = true;
       drawFree(g, l, fl ? base.multiply(float!.m!) : base, now);
+      // back to the paper's own place: the layers above a lifted video or picture must not move with it
+      g.setTransform(base);
       g.imageSmoothingEnabled = view.s < 2;
     } else if (fl) {
       // a lifted drawing stays on the paper

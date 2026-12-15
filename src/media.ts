@@ -63,14 +63,20 @@ async function decodeFrames(m: Media) {
       await dec.tracks.ready;
       const n = Math.min(400, dec.tracks.selectedTrack?.frameCount ?? 1);
       const frames: ImageBitmap[] = [], durs: number[] = [];
+      let k = 1;
       for (let i = 0; i < n; i++) {
         const { image } = await dec.decode({ frameIndex: i });
-        frames.push(await createImageBitmap(image));
+        if (i === 0) {
+          // big or long moving pictures are kept smaller, so an older phone does not run out of memory
+          const W = image.displayWidth || image.codedWidth, H = image.displayHeight || image.codedHeight;
+          k = Math.min(1, 1024 / Math.max(W, H), Math.sqrt(160e6 / (W * H * 4 * n)));
+        }
+        frames.push(k < 1 ? await createImageBitmap(image, { resizeWidth: Math.max(1, Math.round((image.displayWidth || image.codedWidth) * k)), resizeHeight: Math.max(1, Math.round((image.displayHeight || image.codedHeight) * k)), resizeQuality: 'high' }) : await createImageBitmap(image));
         durs.push(Math.max(20, (image.duration ?? 100000) / 1000));
         image.close();
       }
       dec.close?.();
-      if (frames.length) { m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = frames[0].width; m.h = frames[0].height; return; }
+      if (frames.length) { m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = frames[0].width / k; m.h = frames[0].height / k; return; }
     } catch { /* fall back to the first frame */ }
   }
   const bmp = await createImageBitmap(m.blob);

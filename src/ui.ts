@@ -349,6 +349,12 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- feedback
+  /** A short written message in the middle of the screen. */
+  note(text: string) {
+    const n = el('div', 'itip show note'); n.textContent = text;
+    onTap(n, () => n.remove());
+    this.root.append(n); setTimeout(() => n.remove(), 4500);
+  }
   toast(kind: 'undo' | 'redo' | 'lock' | 'eye') {
     const t = this.toastEl;
     t.innerHTML = kind === 'undo' ? I.iconArrow(false) : kind === 'redo' ? I.iconArrow(true) : kind === 'lock' ? I.iconLock(true) : I.iconEye(false);

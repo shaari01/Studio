@@ -105,7 +105,12 @@ function pick(accept: string, capture?: string): Promise<File | null> {
 const mark = (l: Layer | null | undefined, kind: string) => { if (l) { l.kind = kind; app_?.ui.refreshLayers(); } };
 let app_: App | null = null;
 
+/** Bring a file from the device; when it cannot be opened, say so instead of doing nothing. */
 async function placeFile(app: App, f: File) {
+  try { await placeFileInner(app, f); }
+  catch (e) { console.warn('file not placed', e); app.ui.note('تعذّر فتح هذا الملف: ' + (f.name || '')); }
+}
+async function placeFileInner(app: App, f: File) {
   app_ = app;
   const name = f.name.toLowerCase();
   if (f.type.startsWith('video/')) return placeMedia(app, 'video', f);
@@ -116,13 +121,16 @@ async function placeFile(app: App, f: File) {
     if (c) { placeImage(app, c, c.width, c.height, 'image'); c.width = c.height = 1; }
     return;
   }
-  // a GIF, WebP or PNG that moves keeps moving, on its own layer
-  if (await isAnimated(f)) return placeMedia(app, 'anim', f);
+  // a GIF, WebP or PNG that moves keeps moving, on its own layer (and stands still if it cannot be read as moving)
+  if (await isAnimated(f).catch(() => false)) { if (await placeMedia(app, 'anim', f)) return; }
   let bmp: ImageBitmap | HTMLImageElement;
   try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions); }
   catch {
-    // SVG and others the browser reads only as an <img>
-    bmp = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+    try { bmp = await createImageBitmap(f); }
+    catch {
+      // SVG, HEIC and others the browser reads only as an <img>
+      bmp = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+    }
   }
   const w = (bmp as any).naturalWidth || bmp.width || 512, h = (bmp as any).naturalHeight || bmp.height || 512;
   placeImage(app, bmp, w, h, 'image');
@@ -197,9 +205,9 @@ async function placePdf(app: App, f: File) {
   pdf.destroy();
 }
 
-async function placeMedia(app: App, kind: MediaKind, f: Blob) {
+async function placeMedia(app: App, kind: MediaKind, f: Blob): Promise<boolean> {
   let m: Media;
-  try { m = await createMedia(kind, f); } catch { return; }
+  try { m = await createMedia(kind, f); } catch { if (kind !== 'anim') app.ui.note('تعذّر تشغيل هذا الملف.'); return false; }
   const { x, y, k } = viewSpot(app);
   if (kind !== 'audio') {
     const s = Math.min(1, (app.vw * 0.75 * k) / m.w, (app.vh * 0.6 * k) / m.h, (app.doc.w * 0.98) / m.w, (app.doc.h * 0.98) / m.h);
@@ -213,7 +221,8 @@ async function placeMedia(app: App, kind: MediaKind, f: Blob) {
     for (const o of app.doc.layers) if (o.media && Math.abs(o.media.m.e - m.m.e) + Math.abs(o.media.m.f - m.m.f) < m.w) m.m = m.m.translate(0, m.h * 1.4);
     loadPeaks(m).then(() => app.requestRender());
   }
-  addLayer(app, (l) => { l.media = m; l.kind = kind; renderMedia(l); }, false);
+  const l = addLayer(app, (l) => { l.media = m; l.kind = kind; renderMedia(l); }, false);
+  return !!l;
 }
 
 // ---------------------------------------------------------------- text, note, table: glass editors
