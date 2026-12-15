@@ -885,7 +885,10 @@ export class UI {
   private thumbs = new Map<Layer, { c: HTMLCanvasElement; v: number }>();
   /** Studio: the layers are held still (no adding, renaming, moving or deleting) until the purple button is tapped again. */
   private held = STUDIO && localStorage.getItem('layersHeld') === '1';
+  /** The layers are being watched only (the red button): nothing on them may change. */
+  layersHeld() { return this.held; }
   private holdBtn = btn('');
+  private mergeBtn = btn('');
   private insertBtn = btn('');
   private sbar = el('div', 'lsbar', '<div></div>');
   private buildLayers() {
@@ -897,12 +900,16 @@ export class UI {
       this.insertBtn.innerHTML = I.pic('b-insert');
       onTap(this.plusBtn, () => { if (!this.held) this.addLayer(); });
       onTap(this.insertBtn, () => { if (!this.held) this.toggleAdd(); });
+      this.mergeBtn.innerHTML = I.pic('b-merge');
+      onTap(this.mergeBtn, () => { if (this.held) { this.app.flashIcon('lock'); return; } this.app.mergeSelected(); });
       onTap(this.holdBtn, () => {
+        this.app.commitFloat(); this.app.endResize();
         this.held = !this.held; localStorage.setItem('layersHeld', this.held ? '1' : '0');
         this.renameFor = null; this.menuFor = null; this.addMenu.classList.remove('open');
         this.refreshLayers();
       });
-      head.append(this.holdBtn, this.insertBtn, this.plusBtn);
+      // from the left: watch only (−) / free (/), merge the chosen layers (×), bring in a file (↓), a new layer (+)
+      head.append(this.holdBtn, this.mergeBtn, this.insertBtn, this.plusBtn);
     } else {
       onTap(this.plusBtn, () => this.addLayer());
       head.append(this.plusBtn);
@@ -1016,6 +1023,7 @@ export class UI {
     if (STUDIO) {
       this.holdBtn.innerHTML = I.pic(this.held ? 'b-lockon' : 'b-lockoff');
       this.insertBtn.classList.toggle('dim', this.held);
+      this.mergeBtn.classList.toggle('dim', this.held || (this.app.float?.layers.length ?? 0) < 2);
       this.layers.classList.toggle('held', this.held);
     }
     if (!this.layers.classList.contains('open')) { this.renameFor = null; return; }
@@ -1092,6 +1100,8 @@ export class UI {
       if (!moved) {
         app.endResize();
         const i = doc.indexOf(l);
+        // watching only: the list shows the layers, a tap changes nothing
+        if (STUDIO && this.held) { this.app.flashIcon('lock'); return; }
         if (STUDIO) {
           // the chosen layer shows its frame; with a Shift finger on the glass it joins the selection
           if ((shift || modifiers([e.pointerId]).shift) && app.float) { this.menuFor = null; app.startFloat(i, true); return; }
@@ -1153,7 +1163,11 @@ export class UI {
     const m = el('div', 'lmenu');
     const dup = btn(I.iconDuplicate()); onTap(dup, () => this.duplicate(l));
     const eye = btn(I.iconEye(l.visible)); onTap(eye, () => { l.visible = !l.visible; doc.emit('layers'); this.refreshLayers(); });
-    const lock = btn(I.iconLock(l.locked)); onTap(lock, () => { l.locked = !l.locked; doc.emit('layers'); this.refreshLayers(); });
+    const lock = btn(I.iconLock(l.locked)); onTap(lock, () => {
+      // a layer locked while it is in hand is let go first: from now on it stays where it is
+      if (!l.locked && app.floatHas(l)) app.commitFloat();
+      l.locked = !l.locked; doc.emit('layers'); this.refreshLayers();
+    });
     const del = btn(I.iconTrash()); onTap(del, () => this.deleteLayer(l));
     if (l.media) eye.addEventListener('pointerup', () => { if (!l.visible) l.media!.el.pause(); });
     if (doc.layers.length >= doc.maxLayers()) dup.classList.add('dim');

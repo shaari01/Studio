@@ -331,8 +331,8 @@ export class App {
   // ---------------------------------------------------------------- feedback
   flashIcon(kind: 'undo' | 'redo' | 'lock' | 'eye') { this.ui.toast(kind); }
 
-  undo() { this.commitFloat(); if (this.history.undo()) { this.flashIcon('undo'); this.afterHistory(); } }
-  redo() { this.commitFloat(); if (this.history.redo()) { this.flashIcon('redo'); this.afterHistory(); } }
+  undo() { if (this.ui.layersHeld()) { this.flashIcon('lock'); return; } this.commitFloat(); if (this.history.undo()) { this.flashIcon('undo'); this.afterHistory(); } }
+  redo() { if (this.ui.layersHeld()) { this.flashIcon('lock'); return; } this.commitFloat(); if (this.history.redo()) { this.flashIcon('redo'); this.afterHistory(); } }
   private afterHistory() {
     if (this.doc.active >= this.doc.layers.length) this.doc.active = this.doc.layers.length - 1;
     this.engine.resize();
@@ -421,8 +421,10 @@ export class App {
   startFloat(i: number, add = false) {
     const l = this.doc.layers[i];
     if (!l) return;
+    if (this.ui.layersHeld()) { this.flashIcon('lock'); return; }
     const prev = this.float?.layers ?? [];
     if (add && this.float && prev.includes(l)) return;
+    if (add && this.float && l.locked) { this.flashIcon('lock'); return; } // the others stay in hand
     this.commitFloat();
     this.doc.active = i;
     if (l.locked) { this.ui.refreshLayers(); this.flashIcon('lock'); return; }
@@ -476,6 +478,48 @@ export class App {
     this.history.push({ bytes: before.data.length * 2, undo() { replaceLayerPixels(target, before); doc.emit('pixels'); }, redo() { replaceLayerPixels(target, after); doc.emit('pixels'); } });
     doc.emit('layers');
     this.ui.refreshLayers();
+  }
+  /** Merge the layers in hand into the lowest of them, in their order, as one undoable step. */
+  mergeSelected() {
+    const f = this.float, doc = this.doc;
+    const chosen = (f?.layers ?? []).filter((l) => doc.indexOf(l) >= 0 && !l.locked && !(l.media && l.media.kind !== 'anim'))
+      .sort((a, b) => doc.indexOf(a) - doc.indexOf(b));
+    if (chosen.length < 2) { this.ui.toast('lock'); return; }
+    this.commitFloat();
+    const base = chosen[0], rest = chosen.slice(1);
+    const before = snap(base), was = { obj: base.obj, text: base.text, drawnAt: base.drawnAt, kind: base.kind, opacity: base.opacity };
+    const at = rest.map((l) => doc.indexOf(l));
+    const g = base.ctx;
+    // the lowest layer keeps its look: its own opacity is laid into its pixels first
+    if (base.opacity < 1) {
+      const t = makeCanvas(doc.w, doc.h); ctx2d(t).drawImage(base.canvas, 0, 0);
+      g.clearRect(0, 0, doc.w, doc.h); g.globalAlpha = base.opacity; g.drawImage(t, 0, 0); g.globalAlpha = 1; t.width = t.height = 1;
+    }
+    for (const l of rest) if (l.visible) { g.globalAlpha = l.opacity; g.drawImage(l.canvas, 0, 0); }
+    g.globalAlpha = 1;
+    delete base.obj; delete base.text; base.kind = undefined; base.opacity = 1;
+    base.touch();
+    const after = snap(base);
+    for (const l of rest) doc.layers.splice(doc.indexOf(l), 1);
+    doc.active = doc.indexOf(base);
+    const ui = this.ui;
+    this.history.push({
+      bytes: before.data.length * 2 + rest.length * doc.layerBytes(),
+      undo: () => {
+        rest.forEach((l, k) => doc.layers.splice(at[k], 0, l));
+        replaceLayerPixels(base, before); Object.assign(base, was);
+        if (was.drawnAt !== undefined) base.drawnAt = base.version;
+        doc.active = doc.indexOf(base); doc.emit('layers'); ui.refreshLayers();
+      },
+      redo: () => {
+        for (const l of rest) doc.layers.splice(doc.indexOf(l), 1);
+        replaceLayerPixels(base, after); delete base.obj; delete base.text; base.kind = undefined; base.opacity = 1;
+        doc.active = doc.indexOf(base); doc.emit('layers'); ui.refreshLayers();
+      },
+    });
+    doc.emit('layers');
+    this.ui.refreshLayers();
+    this.requestRender();
   }
   floatHas(l: Layer) { return !!this.float?.layers.includes(l); }
   commitFloat() {
@@ -599,7 +643,7 @@ export class App {
 
 
   // ---------------------------------------------------------------- canvas resize from the background layer
-  startResize() { this.commitFloat(); this.resizeMode = true; this.requestRender(); }
+  startResize() { if (this.ui.layersHeld()) { this.flashIcon('lock'); return; } this.commitFloat(); this.resizeMode = true; this.requestRender(); }
   endResize() { if (this.resizeMode) { this.resizeMode = false; this.resizeDrag = null; this.ui.dimLabel(null); this.requestRender(); } }
   maxSide() { return isTouchDevice() ? 4096 : 8192; }
   applyResize(x0: number, y0: number, x1: number, y1: number) {
@@ -670,6 +714,7 @@ export class App {
 
   private targetLayer(): Layer | null {
     const d = this.doc;
+    if (this.ui.layersHeld()) { this.flashIcon('lock'); return null; } // watching only
     if (d.active < 0 || !d.layers[d.active]) {
       if (!d.layers.length) { d.newLayer(0); this.ui.refreshLayers(); }
       d.active = 0; this.ui.refreshLayers();
