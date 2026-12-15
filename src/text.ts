@@ -12,6 +12,9 @@ export interface TextSpec {
   color: RGB;
   fs: number;            // font size in document px
   m: number[];           // local → document (a, b, c, d, e, f)
+  align?: 'right' | 'center' | 'left';
+  /** mirrored: 0 as typed, 1 left-right, 2 upside down, 3 both */
+  flip?: number;
 }
 
 /** Arabic and Latin, geometric and flowing. `ar` marks the fonts that carry Arabic letters. */
@@ -59,15 +62,20 @@ function measure(spec: TextSpec) {
 /** Draw the text into its layer, from its words, font, colour and place. */
 export function renderText(l: Layer) {
   const spec = l.text!, g = l.ctx;
-  const { lines, pd, W } = measure(spec);
+  const { lines, pd, W, H } = measure(spec);
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, l.canvas.width, l.canvas.height);
-  g.setTransform(new DOMMatrix(spec.m));
+  const M = new DOMMatrix(spec.m), f = spec.flip ?? 0;
+  // mirrored in its own box, so it stays where it was
+  if (f & 1) M.translateSelf(W, 0).scaleSelf(-1, 1);
+  if (f & 2) M.translateSelf(0, H).scaleSelf(1, -1);
+  g.setTransform(M);
   g.font = fontOf(spec.font, spec.fs); g.fillStyle = rgbStr(spec.color); g.textBaseline = 'middle';
-  const rtl = hasRtl(spec.s);
-  g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
-  lines.forEach((s, i) => g.fillText(s, rtl ? W - pd : pd, spec.fs * LH * (i + 0.5)));
+  const rtl = hasRtl(spec.s), al = spec.align ?? (rtl ? 'right' : 'left');
+  g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = al;
+  const x = al === 'right' ? W - pd : al === 'center' ? W / 2 : pd;
+  lines.forEach((s, i) => g.fillText(s, x, spec.fs * LH * (i + 0.5)));
   g.restore();
   l.touch();
 }
@@ -102,7 +110,18 @@ export function editText(app: App, layer: Layer | null) {
   const bar = el('div', 'tbar');
   const yes = el('button', 'ib'); yes.innerHTML = I.iconCheck();
   const no = el('button', 'ib'); no.innerHTML = I.iconClose();
-  bar.append(no, yes);
+  // the lines to the right, the middle or the left
+  let align = old?.align ?? (hasRtl(old?.s ?? 'ب') ? 'right' : 'left');
+  const alignBtns = (['right', 'center', 'left'] as const).map((a) => {
+    const b = el('button', 'ib al'); (b as HTMLButtonElement).type = 'button';
+    const ws = [20, 14, 17];
+    b.innerHTML = `<svg viewBox="0 0 28 28">${[7, 12, 17, 22].map((y, i) => { const w = ws[i % 3], x = a === 'right' ? 24 - w : a === 'center' ? 14 - w / 2 : 4; return `<rect x="${x}" y="${y - 1.2}" width="${w}" height="2.4" rx="1.2"/>`; }).join('')}</svg>`;
+    b.addEventListener('click', () => { align = a; ta.style.textAlign = a; alignBtns.forEach((x) => x.classList.toggle('on', x === b)); ta.focus(); });
+    return b;
+  });
+  ta.style.textAlign = align;
+  alignBtns.forEach((x, i) => x.classList.toggle('on', ['right', 'center', 'left'][i] === align));
+  bar.append(no, ...alignBtns, yes);
   const strip = el('div', 'fontstrip');
   wrap.append(bar, box, strip);
   ui.append(scrim, wrap);
@@ -151,7 +170,7 @@ export function editText(app: App, layer: Layer | null) {
     const k = 1 / app.view.s;
     if (layer && old) {
       // same place, new words or font
-      const before = { ...old }, after: TextSpec = { ...old, s, font };
+      const before = { ...old }, after: TextSpec = { ...old, s, font, align };
       const set = (x: TextSpec) => { layer.text = x; renderText(layer); app.doc.emit('pixels'); };
       app.commitFloat();
       set(after);
@@ -161,7 +180,7 @@ export function editText(app: App, layer: Layer | null) {
     }
     // where the words were typed on the screen is where they land on the paper
     const p = app.view.toDoc(tr.left || r.left, tr.top || r.top);
-    const spec: TextSpec = { s, font, color, fs: fsScreen * k, m: [1, 0, 0, 1, p.x, p.y] };
+    const spec: TextSpec = { s, font, color, fs: fsScreen * k, m: [1, 0, 0, 1, p.x, p.y], align };
     const ins = await import('./inserts');
     ins.placeTextLayer(app, spec);
   });

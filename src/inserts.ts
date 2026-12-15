@@ -3,7 +3,7 @@ import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import type { App } from './app';
 import { Layer } from './doc';
-import { createMedia, renderMedia, loadPeaks, Media } from './media';
+import { createMedia, renderMedia, loadPeaks, Media, MediaKind, isAnimated } from './media';
 import { rgbStr, makeCanvas, ctx2d, RGB, shade } from './util';
 import * as I from './icons';
 import { editText, renderText, TextSpec } from './text';
@@ -96,17 +96,77 @@ function pick(accept: string, capture?: string): Promise<File | null> {
   });
 }
 
+const mark = (l: Layer | null | undefined, kind: string) => { if (l) { l.kind = kind; app_?.ui.refreshLayers(); } };
+let app_: App | null = null;
+
 async function placeFile(app: App, f: File) {
+  app_ = app;
+  const name = f.name.toLowerCase();
   if (f.type.startsWith('video/')) return placeMedia(app, 'video', f);
   if (f.type.startsWith('audio/')) return placeMedia(app, 'audio', f);
-  if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) return placePdf(app, f);
-  const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions);
-  placeImage(app, bmp, bmp.width, bmp.height);
-  bmp.close?.();
+  if (f.type === 'application/pdf' || name.endsWith('.pdf')) return placePdf(app, f);
+  if (name.endsWith('.psd') || f.type === 'image/vnd.adobe.photoshop') {
+    const c = await readPsd(f);
+    if (c) { mark(placeImage(app, c, c.width, c.height), 'image'); c.width = c.height = 1; }
+    return;
+  }
+  // a GIF, WebP or PNG that moves keeps moving, on its own layer
+  if (await isAnimated(f)) return placeMedia(app, 'anim', f);
+  let bmp: ImageBitmap | HTMLImageElement;
+  try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions); }
+  catch {
+    // SVG and others the browser reads only as an <img>
+    bmp = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+  }
+  const w = (bmp as any).naturalWidth || bmp.width || 512, h = (bmp as any).naturalHeight || bmp.height || 512;
+  mark(placeImage(app, bmp, w, h), 'image');
+  if ('close' in bmp) bmp.close();
+}
+
+/** The flattened picture Photoshop keeps at the end of a PSD (8-bit RGB or grey, raw or RLE). */
+async function readPsd(f: Blob): Promise<HTMLCanvasElement | null> {
+  try {
+    const b = new DataView(await f.arrayBuffer()), u8 = new Uint8Array(b.buffer);
+    if (b.getUint32(0) !== 0x38425053) return null;
+    const ch = b.getUint16(12), H = b.getUint32(14), W = b.getUint32(18), depth = b.getUint16(22), mode = b.getUint16(24);
+    if (depth !== 8 || (mode !== 3 && mode !== 1)) return null;
+    let o = 26;
+    o += 4 + b.getUint32(o); // colour mode data
+    o += 4 + b.getUint32(o); // image resources
+    o += 4 + b.getUint32(o); // layers and masks
+    const comp = b.getUint16(o); o += 2;
+    const n = W * H, planes: Uint8Array[] = [];
+    if (comp === 0) for (let c = 0; c < ch; c++) { planes.push(u8.subarray(o, o + n)); o += n; }
+    else if (comp === 1) {
+      const counts: number[] = [];
+      for (let i = 0; i < ch * H; i++) { counts.push(b.getUint16(o)); o += 2; }
+      for (let c = 0; c < ch; c++) {
+        const p = new Uint8Array(n);
+        for (let y = 0; y < H; y++) {
+          let q = y * W; const end = o + counts[c * H + y];
+          while (o < end) {
+            const k = b.getInt8(o++);
+            if (k >= 0) { p.set(u8.subarray(o, o + k + 1), q); q += k + 1; o += k + 1; }
+            else if (k !== -128) { p.fill(u8[o], q, q + 1 - k); q += 1 - k; o++; }
+          }
+        }
+        planes.push(p);
+      }
+    } else return null;
+    const c = makeCanvas(W, H), g = ctx2d(c), img = g.createImageData(W, H), d = img.data;
+    const grey = mode === 1, hasA = grey ? ch > 1 : ch > 3;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4;
+      d[j] = planes[0][i]; d[j + 1] = planes[grey ? 0 : 1][i]; d[j + 2] = planes[grey ? 0 : 2][i];
+      d[j + 3] = hasA ? planes[grey ? 1 : 3][i] : 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  } catch { return null; }
 }
 
 /** Photos and videos from the device's own photo picker. */
-export async function insertPhoto(app: App) { const f = await pick('image/*,video/*'); if (f) await placeFile(app, f); }
+export async function insertPhoto(app: App) { const f = await pick('image/*,video/*,.psd,.svg'); if (f) await placeFile(app, f); }
 export async function insertCamera(app: App) { const f = await pick('image/*', 'environment'); if (f) await placeFile(app, f); }
 export async function insertVideo(app: App) { const f = await pick('video/*'); if (f) await placeFile(app, f); }
 export async function insertAudio(app: App) { const f = await pick('audio/*'); if (f) await placeFile(app, f); }
@@ -126,18 +186,19 @@ async function placePdf(app: App, f: File) {
   const c = makeCanvas(Math.ceil(vp.width), Math.ceil(vp.height)), g = ctx2d(c);
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   await page.render({ canvasContext: g, viewport: vp } as any).promise;
-  placeImage(app, c, c.width, c.height, 0.8);
+  mark(placeImage(app, c, c.width, c.height, 0.8), 'pdf');
   c.width = c.height = 1;
   pdf.destroy();
 }
 
-async function placeMedia(app: App, kind: 'video' | 'audio', f: Blob) {
+async function placeMedia(app: App, kind: MediaKind, f: Blob) {
   let m: Media;
   try { m = await createMedia(kind, f); } catch { return; }
   const { x, y, k } = viewSpot(app);
-  if (kind === 'video') {
-    const s = Math.min((app.vw * 0.75 * k) / m.w, (app.vh * 0.6 * k) / m.h);
+  if (kind !== 'audio') {
+    const s = Math.min(1, (app.vw * 0.75 * k) / m.w, (app.vh * 0.6 * k) / m.h, (app.doc.w * 0.98) / m.w, (app.doc.h * 0.98) / m.h);
     m.m = new DOMMatrix().translateSelf(x - (m.w * s) / 2, y - (m.h * s) / 2).scaleSelf(s);
+    if (kind === 'video') { m.color = { ...app.color }; m.woke = performance.now(); }
   } else {
     m.w = m.h = 64 * k;
     m.color = { ...app.color }; m.woke = performance.now();
@@ -146,7 +207,7 @@ async function placeMedia(app: App, kind: 'video' | 'audio', f: Blob) {
     for (const o of app.doc.layers) if (o.media && Math.abs(o.media.m.e - m.m.e) + Math.abs(o.media.m.f - m.m.f) < m.w) m.m = m.m.translate(0, m.h * 1.4);
     loadPeaks(m).then(() => app.requestRender());
   }
-  addLayer(app, (l) => { l.media = m; renderMedia(l); }, false);
+  addLayer(app, (l) => { l.media = m; l.kind = kind; renderMedia(l); }, false);
 }
 
 // ---------------------------------------------------------------- text, note, table: glass editors
@@ -193,7 +254,7 @@ export function insertText(app: App) {
   editText(app, l);
 }
 export function placeTextLayer(app: App, spec: TextSpec) {
-  const l = addLayer(app, (x) => { x.text = spec; renderText(x); }, false);
+  const l = addLayer(app, (x) => { x.text = spec; x.kind = 'text'; renderText(x); }, false);
   if (l) app.startFloat(app.doc.indexOf(l));
 }
 
@@ -223,7 +284,7 @@ export function insertNote(app: App) {
     g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
     const lines = wrapLines(g, text, S - pad * 2), lh = fs * 1.45;
     lines.slice(0, Math.floor((S - pad * 2) / lh)).forEach((s, i) => g.fillText(s, rtl ? o + S - pad : o + pad, o + pad + i * lh));
-    placeImage(app, c, c.width, c.height, 0.45);
+    app_ = app; mark(placeImage(app, c, c.width, c.height, 0.45), 'note');
   });
   setTimeout(() => ta.focus(), 30);
 }
@@ -275,7 +336,7 @@ export function insertTable(app: App) {
       g.direction = rt ? 'rtl' : 'ltr'; g.textAlign = rt ? 'right' : 'left';
       g.fillText(t, rt ? xs[ci] + widths[ci] - pad : xs[ci] + pad, ri * rh + rh / 2);
     }));
-    placeImage(app, c, c.width, c.height, 0.8);
+    app_ = app; mark(placeImage(app, c, c.width, c.height, 0.8), 'table');
   });
   setTimeout(() => (grid.rows[0].cells[0].firstChild as HTMLInputElement).focus(), 30);
 }

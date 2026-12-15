@@ -18,6 +18,8 @@ export class Layer {
   text?: import('./text').TextSpec;
   /** A name, number or sign the artist gave the layer. */
   name?: string;
+  /** What was brought onto it from the device or the + menu (image, table, audio, video, anim, pdf, note, text): its mark in the layers list. */
+  kind?: string;
   constructor(w: number, h: number) {
     this.canvas = makeCanvas(w, h);
     this.ctx = ctx2d(this.canvas);

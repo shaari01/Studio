@@ -1,5 +1,7 @@
 /* the browser must not darken the paper or the icons on its own (Samsung / Chrome forced dark mode) */
-:root { color-scheme: only light; }
+:root { color-scheme: dark light; }
+/* the app is dark around the paper already: telling the browser so keeps its own dark mode from repainting the colours and the pictures */
+@media (prefers-color-scheme: dark) { :root { --dark-ok: 1; } }
 :root {
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
@@ -388,3 +390,59 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .fontstrip { display: flex; gap: 4px; overflow-x: auto; max-width: calc(100vw - 16px); padding: 2px 4px 6px; scrollbar-width: none; touch-action: pan-x; }
 .fontstrip .fs { flex: none; background: transparent; border: 0; border-radius: 10px; padding: 4px 10px; white-space: nowrap; cursor: pointer; line-height: 1.5; }
 .fontstrip .fs.sel { box-shadow: inset 0 0 0 1.5px rgba(255,170,40,.85); background: rgba(255,190,70,.12); }
+
+/* ------------------------------------------------ the layers and the colours on nothing: no glass behind them */
+.studio #layers, .studio #colors, .studio #addmenu { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.studio #layers { padding: 0 12px 0 0; width: 214px; }
+.studio #layers .head { gap: 6px; padding-right: 2px; }
+.studio #layers .head .ib { --btn: 40px; --ico: 36px; }
+.studio #layers .head .ib img.pic { filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+.studio #layers .head .ib.dim img.pic { opacity: .4; filter: grayscale(.6); }
+.studio .lrow { background: rgba(98,98,102,.88); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.studio .lrow.sel { background: rgba(222,222,226,.94); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.9), 0 2px 8px rgba(0,0,0,.3); }
+.studio .lrow .lname { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.studio .lrow.sel .lname { color: #222; text-shadow: none; }
+.studio .lrow .ldots svg { fill: #e8e8ec; }
+.studio .lrow.sel .ldots svg { fill: #55555a; }
+.studio .lmenu { background: rgba(98,98,102,.6); border-radius: 12px; }
+.studio .lrow .tw { position: relative; flex: none; display: grid; }
+.studio .lrow .tw img.kind { position: absolute; left: -5px; top: -5px; width: 20px; height: 20px; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.45)); }
+.lsbar { position: absolute; right: 0; width: 6px; border-radius: 3px; background: rgba(160,160,166,.35); }
+.lsbar div { width: 6px; border-radius: 3px; background: linear-gradient(90deg, #f2f2f4, #b9b9be); box-shadow: 0 1px 3px rgba(0,0,0,.35); touch-action: none; cursor: grab; }
+.lsbar div::after { content: ''; position: absolute; inset: 0 -10px; }
+.studio #colors { padding: 0; width: 240px; }
+.studio #colors .swrow { margin-top: 8px; }
+.studio #addmenu { padding: 0; }
+.studio #addmenu .subpick { border-top: 0; }
+
+/* ------------------------------------------------ the tools as painted: clear and bright, no dark shade around them */
+#toolgrid { padding: 0 8px; }
+#toolgrid .ib img.pic, #toolgrid .pair .ib img.pic { filter: none; }
+/* the chosen tool glows all round; the column leaves room for the glow at its sides */
+#toolgrid .ib.on img.pic { transform: scale(1.06); filter: drop-shadow(0 0 4px rgba(255,200,90,.95)) drop-shadow(0 0 8px rgba(255,180,60,.6)); }
+#toolgrid .ib::before { display: none; }
+/* every list begins level with the pen, at the top of the column */
+.studio #brushes { top: var(--listtop, auto); bottom: auto; max-height: var(--listmax, var(--listh)); }
+/* stamps: three to a row, beside the column */
+.stampgrid { grid-template-columns: repeat(3, 1fr); }
+.studio #brushes[data-tool="sponge"] { width: auto; }
+/* the pen: its nib as set, the dial in the middle, the breadth under it */
+.studio .penopts { gap: 6px; }
+.studio .nibrow.dialrow { justify-content: center; padding: 0; }
+.studio .dial { width: 64px; height: 64px; background: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.9), 0 0 0 1px rgba(0,0,0,.25), inset 0 0 0 3px rgba(0,0,0,.18); }
+.studio .dial .nib { background: linear-gradient(90deg, #ffffff, #d9dce2); box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.studio .dial::after { background: #ffb341; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+.studio .nibrow.breadth { gap: 8px; padding: 0 4px; }
+.studio .nibrow.breadth .track { flex: 1; }
+.studio .nibrow.breadth .thin, .studio .nibrow.breadth .thick { flex: none; width: 18px; display: grid; place-items: center; }
+.studio .nibrow.breadth .thin::before, .studio .nibrow.breadth .thick::before { content: ''; width: 16px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.studio .nibrow.breadth .thin::before { height: 2px; }
+.studio .nibrow.breadth .thick::before { height: 9px; }
+.studio .track .knob { background: radial-gradient(circle at 38% 32%, #ffffff, #dfe2e7 55%, #b8bdc6); box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.studio .track.tilt .rail { background: linear-gradient(90deg, rgba(255,255,255,.55), #fff); height: 4px; top: 11px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.editor textarea, .tbl input { color: #222; }
+.editor textarea.darkbg { color: #f2f2f4; }
+.textedit .tbar .ib.al svg { width: 26px; height: 26px; fill: #fff; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.6)); }
+.textedit .tbar .ib.al { opacity: .55; }
+.textedit .tbar .ib.al.on { opacity: 1; }

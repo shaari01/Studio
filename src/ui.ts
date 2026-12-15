@@ -118,7 +118,7 @@ export class UI {
   /** The tools column, top to bottom; the sponge and the eraser share its last row. */
   private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
   /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
-  private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t) : I.tpic(t); }
+  private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t).replace('class="pic"', `class="pic" data-plain="${t}"`) : I.tpic(t); }
   private buildDock() {
     const d = this.dock; d.id = 'dock';
     // read from the right: the easel (layers), the palette (colours), the tools cup
@@ -196,9 +196,15 @@ export class UI {
   private placeToolPanel() {
     if (!this.cup) return;
     const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    const colw = 74, rowh = Math.max(24, Math.min(34, Math.floor((innerHeight * 0.5 - 12) / 12)));
+    const colw = 90, rowh = Math.max(24, Math.min(34, Math.floor((innerHeight * 0.5 - 12) / 12)));
     const x = Math.max(6, Math.min(innerWidth - 200, r.left + r.width / 2 - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
+    // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
+    if (this.toolGrid.classList.contains('open')) {
+      const g = this.toolGrid.getBoundingClientRect();
+      st.setProperty('--listtop', g.top + 'px');
+      st.setProperty('--listmax', Math.max(120, this.cup.getBoundingClientRect().top - g.top - 6) + 'px');
+    }
   }
   /** A tool from the cup: it is taken at once, and its own list follows to the right of the column (the cutter needs none). */
   private chooseTool(t: Tool) {
@@ -523,14 +529,12 @@ export class UI {
     const lists = STUDIO ? !stamps && (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
     this.stampGrid.style.display = stamps ? '' : 'none';
-    // the stamps take the column's place too: four to a row
-    this.brushes.classList.toggle('wide', stamps);
-    this.toolGrid.classList.toggle('aside', stamps);
+    // the stamps stand beside the column like every other list, three to a row
     if (stamps) this.showStamps();
     this.klist.style.display = t === 'knife' ? '' : 'none';
     this.penBox.style.display = t === 'pen' ? '' : 'none';
     this.shapeGrid.style.display = t === 'ruler' ? '' : 'none';
-    this.stabEl.style.display = t === 'ruler' ? 'none' : '';
+    this.stabEl.style.display = t === 'ruler' || (STUDIO && t === 'pen') ? 'none' : '';
     if (lists) this.showList(STUDIO ? -1 : BRUSHES[this.app.set.brush]?.group ?? 0);
     if (t === 'knife') this.showKnives();
     if (t === 'pen') this.showPen();
@@ -621,7 +625,8 @@ export class UI {
       });
       presets.append(b);
     });
-    box.append(presets);
+    // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
+    if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
     const dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(220, this.brushes.clientWidth - 24 || 300), H = 76;
     const pc = this.penPrev; pc.width = W * dpr; pc.height = H * dpr; pc.className = 'penprev';
@@ -637,7 +642,7 @@ export class UI {
       }
     };
     draw();
-    if (app.pen.preset === 1) return;
+    if (app.pen.preset === 1 && !STUDIO) return;
     // angle dial and tilt slider, each with a small picture of the nib
     const row = el('div', 'nibrow');
     const dial = el('div', 'dial', '<div class="nib"></div>');
@@ -662,14 +667,19 @@ export class UI {
       let a = (Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180) / Math.PI;
       a = ((a % 180) + 180) % 180; // a nib looks the same turned half way round
       for (const s of [0, 45, 90, 135, 180]) if (Math.abs(a - s) < 3) a = s % 180;
-      app.pen.angle = Math.round(a); paint();
+      app.pen.angle = Math.round(a); if (app.pen.preset === 1) app.pen.preset = 2; paint();
     };
-    const setTilt = (e: PointerEvent) => { const r = tilt.getBoundingClientRect(); app.pen.tilt = clamp((e.clientX - r.left) / r.width); paint(); };
+    const setTilt = (e: PointerEvent) => { const r = tilt.getBoundingClientRect(); app.pen.tilt = clamp((e.clientX - r.left) / r.width); if (app.pen.preset === 1) app.pen.preset = 2; paint(); };
     tilt.addEventListener('pointerdown', (e) => { e.stopPropagation(); tilt.setPointerCapture(e.pointerId); setTilt(e); });
     tilt.addEventListener('pointermove', (e) => { if (tilt.hasPointerCapture(e.pointerId)) setTilt(e); });
     tilt.addEventListener('pointerup', () => app.savePrefs());
-    row.append(dial, tilt, thumb);
-    box.append(row);
+    if (STUDIO) {
+      // the dial in the middle; the breadth under it, from fine to broad
+      const brow = el('div', 'nibrow breadth');
+      brow.append(el('span', 'thin'), tilt, el('span', 'thick'));
+      const drow = el('div', 'nibrow dialrow'); drow.append(dial);
+      box.append(drow, brow);
+    } else { row.append(dial, tilt, thumb); box.append(row); }
     paint();
   }
   private renderToken = 0;
@@ -843,15 +853,60 @@ export class UI {
   private llist = el('div', 'llist');
   private plusBtn = btn(I.iconPlus());
   private thumbs = new Map<Layer, { c: HTMLCanvasElement; v: number }>();
+  /** Studio: the layers are held still (no adding, renaming, moving or deleting) until the purple button is tapped again. */
+  private held = STUDIO && localStorage.getItem('layersHeld') === '1';
+  private holdBtn = btn('');
+  private insertBtn = btn('');
+  private sbar = el('div', 'lsbar', '<div></div>');
   private buildLayers() {
     const p = this.layers; p.id = 'layers';
     const head = el('div', 'head');
-    onTap(this.plusBtn, () => (STUDIO ? this.toggleAdd() : this.addLayer()));
-    head.append(this.plusBtn);
+    if (STUDIO) {
+      // read from the right: a new layer; a file, a text, a note… from the device; hold the layers still
+      this.plusBtn.innerHTML = I.pic('b-addlayer');
+      this.insertBtn.innerHTML = I.pic('b-insert');
+      onTap(this.plusBtn, () => { if (!this.held) this.addLayer(); });
+      onTap(this.insertBtn, () => { if (!this.held) this.toggleAdd(); });
+      onTap(this.holdBtn, () => {
+        this.held = !this.held; localStorage.setItem('layersHeld', this.held ? '1' : '0');
+        this.renameFor = null; this.menuFor = null; this.addMenu.classList.remove('open');
+        this.refreshLayers();
+      });
+      head.append(this.holdBtn, this.insertBtn, this.plusBtn);
+    } else {
+      onTap(this.plusBtn, () => this.addLayer());
+      head.append(this.plusBtn);
+    }
     p.append(head, this.llist);
+    if (STUDIO) {
+      // a bar at the side shows where the list stands and can be dragged
+      p.append(this.sbar);
+      const th = this.sbar.firstChild as HTMLElement;
+      this.llist.addEventListener('scroll', () => this.placeBar());
+      th.addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); th.setPointerCapture(e.pointerId);
+        const y0 = e.clientY, s0 = this.llist.scrollTop, L = this.llist;
+        const mv = (ev: PointerEvent) => { L.scrollTop = s0 + ((ev.clientY - y0) * L.scrollHeight) / L.clientHeight; };
+        const up = () => { th.removeEventListener('pointermove', mv); th.removeEventListener('pointerup', up); };
+        th.addEventListener('pointermove', mv); th.addEventListener('pointerup', up);
+      });
+    }
     p.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(p);
   }
+  private placeBar() {
+    const L = this.llist, th = this.sbar.firstChild as HTMLElement;
+    const r = L.getBoundingClientRect(), pr = this.layers.getBoundingClientRect();
+    const show = L.scrollHeight > L.clientHeight + 2;
+    this.sbar.style.display = show ? '' : 'none';
+    if (!show) return;
+    this.sbar.style.top = r.top - pr.top + 'px'; this.sbar.style.height = r.height + 'px';
+    const h = Math.max(28, (L.clientHeight / L.scrollHeight) * r.height);
+    th.style.height = h + 'px';
+    th.style.transform = `translateY(${(L.scrollTop / (L.scrollHeight - L.clientHeight)) * (r.height - h)}px)`;
+  }
+  /** The mark of what a layer holds: a picture, a table, a sound… */
+  private static kindOf(l: Layer) { return l.kind ?? (l.media ? l.media.kind : l.text ? 'text' : ''); }
   // Studio: what "+" can add, each on its own layer
   private addMenu = el('div', 'panel');
   private toggleAdd() {
@@ -879,7 +934,7 @@ export class UI {
         [I.pic('note'), go((x, a) => x.insertNote(a))],
         [I.pic('table'), go((x, a) => x.insertTable(a))],
         [I.pic('pdf'), go((x, a) => x.insertPdf(a))],
-        [I.pic('camera'), () => { photo.classList.toggle('open'); }],
+        [I.pic('addimg'), () => { photo.classList.toggle('open'); }],
         [I.pic('video'), go((x, a) => x.insertVideo(a))],
         [I.pic('audio'), go((x, a) => x.insertAudio(a))],
       ];
@@ -891,7 +946,7 @@ export class UI {
     m.classList.add('open');
     if (STUDIO) {
       // right next to the "+" that opened it: above it when there is room, else just under it
-      const r = this.plusBtn.getBoundingClientRect(), h = m.offsetHeight;
+      const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
       m.style.right = Math.max(8, innerWidth - r.right - 6) + 'px';
       if (r.top - h - 8 > 8) { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 6 + 'px'; }
       else { m.style.bottom = 'auto'; m.style.top = r.bottom + 6 + 'px'; }
@@ -927,13 +982,24 @@ export class UI {
   }
   refreshLayers() {
     const doc = this.app.doc;
-    this.plusBtn.classList.toggle('dim', doc.layers.length >= doc.maxLayers());
-    if (!this.layers.classList.contains('open')) return;
+    this.plusBtn.classList.toggle('dim', doc.layers.length >= doc.maxLayers() || this.held);
+    if (STUDIO) {
+      this.holdBtn.innerHTML = I.pic(this.held ? 'b-lockon' : 'b-lockoff');
+      this.insertBtn.classList.toggle('dim', this.held);
+      this.layers.classList.toggle('held', this.held);
+    }
+    if (!this.layers.classList.contains('open')) { this.renameFor = null; return; }
+    const keep = this.llist.scrollTop;
     this.llist.replaceChildren();
     for (let i = doc.layers.length - 1; i >= 0; i--) {
       const l = doc.layers[i];
       const row = el('div', 'lrow' + (i === doc.active || this.app.floatHas(l) ? ' sel' : '') + (l.visible ? '' : ' hidden'));
-      row.append(this.thumbFor(l));
+      if (STUDIO) {
+        const tw = el('div', 'tw'); tw.append(this.thumbFor(l));
+        const k = UI.kindOf(l);
+        if (k) tw.insertAdjacentHTML('beforeend', I.pic('k-' + k).replace('class="pic"', 'class="pic kind"'));
+        row.append(tw);
+      } else row.append(this.thumbFor(l));
       const badges = el('div', 'badges');
       if (!l.visible) {
         // the closed eye opens with a tap
@@ -944,10 +1010,10 @@ export class UI {
       if (l.locked) badges.insertAdjacentHTML('beforeend', I.iconLock(true));
       if (l.name) { const nm = el('span', 'lname'); nm.textContent = l.name; row.append(nm); }
       row.append(badges);
-      if (STUDIO) {
+      if (STUDIO && !this.held) {
         // three dots: give the layer a name, a number or a sign
         const dots = el('span', 'ldots', '<svg viewBox="0 0 8 24"><circle cx="4" cy="5" r="2.2"/><circle cx="4" cy="12" r="2.2"/><circle cx="4" cy="19" r="2.2"/></svg>');
-        onTap(dots, () => { this.renameFor = this.renameFor === l ? null : l; this.refreshLayers(); });
+        onTap(dots, () => { this.renameFor = this.renameFor === l ? null : l; this.renameFocus = !!this.renameFor; this.refreshLayers(); });
         row.append(dots);
       }
       this.rowEvents(row, l);
@@ -973,6 +1039,8 @@ export class UI {
     });
     this.llist.append(bg);
     if (this.menuFor === 'bg') this.llist.append(this.bgMenu());
+    this.llist.scrollTop = keep;
+    if (STUDIO) requestAnimationFrame(() => this.placeBar());
   }
   private rowEvents(row: HTMLElement, l: Layer) {
     const app = this.app, doc = app.doc;
@@ -985,7 +1053,7 @@ export class UI {
     row.addEventListener('pointermove', (e) => {
       if (e.pointerId !== id || !row.hasPointerCapture(id)) return;
       const dy = e.clientY - y0;
-      if (!dragging && Math.abs(dy) > 8) { dragging = true; moved = true; row.classList.add('drag'); }
+      if (!dragging && Math.abs(dy) > 8 && !this.held) { dragging = true; moved = true; row.classList.add('drag'); }
       if (dragging) row.style.transform = `translateY(${dy}px)`;
     });
     const end = (e: PointerEvent) => {
@@ -999,12 +1067,12 @@ export class UI {
           if ((shift || modifiers([e.pointerId]).shift) && app.float) { this.menuFor = null; app.startFloat(i, true); return; }
           // a second tap on the chosen layer opens its menu (eye, lock, copy, bin) — hidden layers too
           const was = doc.active === i;
-          if (was && (app.floatHas(l) || !l.visible || l.locked)) this.menuFor = this.menuFor === l ? null : l;
+          if (was && (app.floatHas(l) || !l.visible || l.locked)) this.menuFor = this.menuFor === l || this.held ? null : l;
           else if (l.visible && !l.locked) {
             this.menuFor = null; app.startFloat(i);
             // an empty layer has nothing to frame: a second tap opens its menu all the same
-            if (!app.floatHas(l)) { doc.active = i; if (was) this.menuFor = l; }
-          } else { app.commitFloat(); doc.active = i; this.menuFor = l; }
+            if (!app.floatHas(l)) { doc.active = i; if (was && !this.held) this.menuFor = l; }
+          } else { app.commitFloat(); doc.active = i; this.menuFor = this.held ? null : l; }
           this.refreshLayers();
           return;
         }
@@ -1028,6 +1096,7 @@ export class UI {
     row.addEventListener('pointercancel', end);
   }
   private renameFor: Layer | null = null;
+  private renameFocus = false;
   /** A field with the keyboard for the layer's name, and a tick to keep it (left empty, the name goes). */
   private renameRow(l: Layer) {
     const row = el('div', 'lrename');
@@ -1045,7 +1114,8 @@ export class UI {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
     inp.addEventListener('pointerdown', (e) => e.stopPropagation());
     row.append(inp, ok);
-    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    // the keyboard comes up only when the dots were tapped, never when the list is merely drawn again
+    if (this.renameFocus) { this.renameFocus = false; setTimeout(() => { inp.focus(); inp.select(); }, 30); }
     return row;
   }
   private layerMenu(l: Layer) {
@@ -1095,6 +1165,7 @@ export class UI {
     if (!l) return;
     l.ctx.drawImage(src.canvas, 0, 0); l.opacity = src.opacity; l.touch();
     if (src.text) l.text = { ...src.text };
+    l.kind = src.kind; if (src.name) l.name = src.name;
     if (src.media) {
       const sm = src.media;
       createMedia(sm.kind, sm.blob).then((m) => { m.m = sm.m.translate(24 / this.app.view.s / sm.m.a, 24 / this.app.view.s / sm.m.d); m.w = sm.w; m.h = sm.h; m.peaks = sm.peaks; m.color = sm.color; l.media = m; renderMedia(l); doc.emit('pixels'); });
@@ -1103,6 +1174,8 @@ export class UI {
     this.menuFor = null;
     doc.emit('layers'); this.refreshLayers();
   }
+  /** Delete from outside the list (the text's own frame). */
+  removeLayer(l: Layer) { this.deleteLayer(l); }
   private deleteLayer(l: Layer) {
     this.app.commitFloat();
     const doc = this.app.doc;

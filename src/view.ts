@@ -2,6 +2,7 @@
 import { Doc, Layer } from './doc';
 import { makeCanvas, ctx2d, Rect } from './util';
 import { drawQuad, P } from './warp';
+import { drawMedia } from './media';
 
 export class View {
   x = 0; y = 0; s = 1; r = 0; // screen = T(x,y)·R(r)·S(s)·doc
@@ -65,12 +66,21 @@ export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr
   // clip to the paper so floating/transformed content does not spill out
   g.save();
   g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
+  const now = performance.now();
   for (const l of doc.layers) {
     if (!l.visible) continue;
     g.globalAlpha = l.opacity;
-    if (float && float.layers.includes(l)) {
-      if (float.m) { g.setTransform(base.multiply(float.m)); g.drawImage(l.canvas, 0, 0); }
-      else drawQuad(g, l.canvas, float.box, float.q, 10);
+    const fl = !!float && float.layers.includes(l), md = l.media;
+    if (md?.ready && !(fl && !float!.m)) {
+      // video, sound and moving pictures are drawn live from their source, never through the layer's pixels:
+      // repainting a whole layer every frame is what made the other layers flicker on phones
+      const mm = md.m;
+      g.setTransform((fl ? base.multiply(float!.m!) : base).multiply(mm));
+      drawMedia(g, md, now);
+      g.setTransform(base);
+    } else if (fl) {
+      if (float!.m) { g.setTransform(base.multiply(float!.m)); g.drawImage(l.canvas, 0, 0); }
+      else drawQuad(g, l.canvas, float!.box, float!.q, 10);
       g.setTransform(base);
     } else g.drawImage(l.canvas, 0, 0);
   }

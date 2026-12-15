@@ -2,8 +2,9 @@
 // a video shows its current frame with a play triangle while paused; a sound shows a small play tile.
 import type { Layer } from './doc';
 
+export type MediaKind = 'video' | 'audio' | 'anim';
 export interface Media {
-  kind: 'video' | 'audio';
+  kind: MediaKind;
   blob: Blob;
   el: HTMLVideoElement | HTMLAudioElement;
   url: string;
@@ -12,23 +13,83 @@ export interface Media {
   w: number; h: number;
   peaks?: Float32Array;
   ready: boolean;
-  /** Sound: the colour of its play button and waves, and when a finger last touched it. */
+  /** Sound and video: the colour of the play button and its waves or time line, and when a finger last touched it. */
   color?: { r: number; g: number; b: number };
   woke?: number;
   /** the button's lightness as last drawn */
   shown?: number;
+  /** Moving picture (GIF, WebP, PNG): its frames and how long each stays, in ms. */
+  frames?: ImageBitmap[]; durs?: number[]; total?: number; frame?: number;
 }
 
-/** A sound's button is clear while touched and a moment after, then fades back. */
+/** The button is clear while touched and a moment after, then fades back. */
 export function soundAlpha(m: Media, now = performance.now()) {
   const t = now - (m.woke ?? -1e9);
   if (t < 1600) return 1;
   return Math.max(0.3, 1 - ((t - 1600) / 700) * 0.7);
 }
-/** Where the waves lie beside the play button, in the sound's own units (they move and scale with it). */
-export const waveBox = (m: Media) => ({ x: m.w * 1.12, y: m.h * 0.12, w: m.w * 3.6, h: m.h * 0.76 });
+/** A video's play button sits in its bottom-left corner, sized to the picture. */
+const vbtn = (m: Media) => Math.max(18, Math.min(m.w, m.h) * 0.11);
+/** Where the finger moves through the media, in its own units: the waves beside a sound's button, the time line along a video's foot. */
+export function scrubBox(m: Media) {
+  if (m.kind === 'video') {
+    const b = vbtn(m), pad = b * 0.45;
+    return { x: pad + b * 1.35, y: m.h - pad - b, w: m.w - pad * 2 - b * 1.35, h: b };
+  }
+  return { x: m.w * 1.12, y: m.h * 0.12, w: m.w * 3.6, h: m.h * 0.76 };
+}
+export const waveBox = scrubBox;
 
-export function createMedia(kind: 'video' | 'audio', blob: Blob): Promise<Media> {
+/** Is it a picture that moves? GIF, animated WebP and APNG are read from their bytes. */
+export async function isAnimated(f: Blob) {
+  const b = new Uint8Array(await f.slice(0, 1 << 20).arrayBuffer());
+  const str = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+  if (str(0, 3) === 'GIF') {
+    // more than one image descriptor after the header
+    let n = 0;
+    for (let i = 13; i < b.length - 9 && n < 2; i++) if (b[i] === 0x2c && b[i - 1] === 0 ) n++;
+    return n > 1 || /NETSCAPE2\.0/.test(str(0, Math.min(b.length, 4096)));
+  }
+  if (str(0, 4) === 'RIFF' && str(8, 4) === 'WEBP') return str(12, 4) === 'VP8X' && (b[20] & 0x02) !== 0;
+  if (b[0] === 0x89 && str(1, 3) === 'PNG') { const t = str(0, Math.min(b.length, 1 << 16)); return t.includes('acTL'); }
+  return false;
+}
+
+async function decodeFrames(m: Media) {
+  const ID = (window as any).ImageDecoder;
+  if (ID) {
+    try {
+      const dec = new ID({ data: m.blob.stream(), type: m.blob.type || 'image/gif' });
+      await dec.tracks.ready;
+      const n = Math.min(400, dec.tracks.selectedTrack?.frameCount ?? 1);
+      const frames: ImageBitmap[] = [], durs: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        frames.push(await createImageBitmap(image));
+        durs.push(Math.max(20, (image.duration ?? 100000) / 1000));
+        image.close();
+      }
+      dec.close?.();
+      if (frames.length) { m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = frames[0].width; m.h = frames[0].height; return; }
+    } catch { /* fall back to the first frame */ }
+  }
+  const bmp = await createImageBitmap(m.blob);
+  m.frames = [bmp]; m.durs = [1000]; m.total = 1000; m.w = bmp.width; m.h = bmp.height;
+}
+/** The frame a moving picture shows now. */
+export function animFrame(m: Media, now = performance.now()) {
+  if (!m.frames || m.frames.length < 2) return 0;
+  let t = now % m.total!;
+  for (let i = 0; i < m.durs!.length; i++) { t -= m.durs![i]; if (t < 0) return i; }
+  return 0;
+}
+
+export function createMedia(kind: MediaKind, blob: Blob): Promise<Media> {
+  if (kind === 'anim') {
+    const el = document.createElement('audio');
+    const m: Media = { kind, blob, el, url: '', m: new DOMMatrix(), w: 0, h: 0, ready: false };
+    return decodeFrames(m).then(() => { m.ready = true; return m; });
+  }
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(blob);
     const el = document.createElement(kind);
@@ -76,7 +137,7 @@ export async function loadPeaks(m: Media) {
 
 export const playing = (m: Media) => !m.el.paused && !m.el.ended;
 
-/** Render the media into its layer. */
+/** Render the media into its layer (for its thumbnail and the saved picture; the screen draws it live). */
 export function renderMedia(l: Layer) {
   const m = l.media!;
   const g = l.ctx;
@@ -84,73 +145,66 @@ export function renderMedia(l: Layer) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, l.canvas.width, l.canvas.height);
   g.setTransform(m.m);
-  const w = m.w, h = m.h;
-  if (m.kind === 'video') {
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-    try { g.drawImage(m.el as HTMLVideoElement, 0, 0, w, h); } catch { /* not decodable yet */ }
-    if (!playing(m)) playGlyph(g, w / 2, h / 2, Math.min(w, h) * 0.16, true);
-  } else {
-    // a play triangle on nothing; while the sound plays its waves run beside it, in the same colour and lightness
-    const a = soundAlpha(m), col = m.color ?? { r: 40, g: 40, b: 44 };
-    m.shown = a;
-    g.globalAlpha = a;
-    const c = `rgb(${col.r},${col.g},${col.b})`;
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = w * 0.05; g.shadowOffsetY = w * 0.02;
-    g.fillStyle = c; g.strokeStyle = c; g.lineJoin = 'round'; g.lineWidth = w * 0.07;
-    g.beginPath(); g.moveTo(w * 0.24, h * 0.14); g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.24, h * 0.86); g.closePath();
-    g.fill(); g.stroke();
-    g.restore();
-    if (playing(m)) {
-      const r = waveBox(m), n = m.peaks?.length ?? 72, bw = r.w / n, mid = r.y + r.h / 2;
-      const t = (m.el.currentTime || 0) / (m.el.duration || 1);
-      for (let i = 0; i < n; i++) {
-        const v = m.peaks ? m.peaks[i] : 0.3 + 0.25 * Math.abs(Math.sin(i * 0.7));
-        const hh = Math.max(r.h * 0.04, v * r.h);
-        g.globalAlpha = a * (i / n < t ? 1 : 0.4);
-        g.fillStyle = c;
-        g.fillRect(r.x + i * bw + bw * 0.2, mid - hh / 2, Math.max(0.5, bw * 0.6), hh);
-      }
-      g.globalAlpha = a;
-      g.fillStyle = c;
-      g.fillRect(r.x + r.w * t - w * 0.012, r.y - h * 0.06, w * 0.024, r.h + h * 0.12);
-    }
-  }
+  drawMedia(g, m, performance.now(), false);
   g.restore();
   l.touch();
 }
 
-function tile(g: CanvasRenderingContext2D, w: number, h: number) {
-  const r = w * 0.2;
+const triangle = (g: CanvasRenderingContext2D, x: number, y: number, s: number) => {
+  g.beginPath(); g.moveTo(x + s * 0.1, y); g.lineTo(x + s, y + s / 2); g.lineTo(x + s * 0.1, y + s); g.closePath();
+};
+/** Draw the media in its own units on g (already placed by m.m). `live`: as on screen, with the moving parts. */
+export function drawMedia(g: CanvasRenderingContext2D, m: Media, now = performance.now(), live = true) {
+  const w = m.w, h = m.h, A = g.globalAlpha;
   g.save();
-  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = w * 0.08; g.shadowOffsetY = w * 0.03;
-  const gr = g.createLinearGradient(0, 0, 0, h);
-  gr.addColorStop(0, '#4b5260'); gr.addColorStop(0.5, '#2a2f38'); gr.addColorStop(1, '#16191f');
-  g.fillStyle = gr; g.beginPath(); g.roundRect(w * 0.04, h * 0.04, w * 0.92, h * 0.92, r); g.fill();
-  g.restore();
-  const hi = g.createLinearGradient(0, 0, 0, h * 0.5);
-  hi.addColorStop(0, 'rgba(255,255,255,.35)'); hi.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = hi; g.beginPath(); g.roundRect(w * 0.1, h * 0.08, w * 0.8, h * 0.36, r * 0.7); g.fill();
-}
-
-function playGlyph(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, disc: boolean) {
-  g.save();
-  if (disc) {
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, r * 1.25, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = r * 0.08; g.stroke();
+  if (m.kind === 'anim') {
+    const i = live ? animFrame(m, now) : 0, f = m.frames?.[i];
+    m.frame = i;
+    if (f) g.drawImage(f, 0, 0, w, h);
+    g.restore();
+    return;
   }
-  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = r * 0.25;
-  const gr = g.createLinearGradient(0, cy - r, 0, cy + r);
-  gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#c9ced6');
-  g.fillStyle = gr;
-  g.beginPath(); g.moveTo(cx - r * 0.45, cy - r * 0.7); g.lineTo(cx + r * 0.75, cy); g.lineTo(cx - r * 0.45, cy + r * 0.7); g.closePath();
-  g.lineJoin = 'round'; g.lineWidth = r * 0.12; g.strokeStyle = gr; g.stroke(); g.fill();
-  g.restore();
-}
-function pauseGlyph(g: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  const a = soundAlpha(m, now), col = m.color ?? (m.kind === 'video' ? { r: 255, g: 255, b: 255 } : { r: 40, g: 40, b: 44 });
+  m.shown = a;
+  const c = `rgb(${col.r},${col.g},${col.b})`;
+  const on = live && playing(m);
+  if (m.kind === 'video') {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    try { g.drawImage(m.el as HTMLVideoElement, 0, 0, w, h); } catch { /* not decodable yet */ }
+  }
+  // a play triangle on nothing; while playing, its waves (sound) or time line (video) run beside it, in the same colour and lightness
+  g.globalAlpha = A * a;
+  let bx: number, by: number, bs: number;
+  if (m.kind === 'video') { bs = vbtn(m); bx = bs * 0.45; by = h - bs * 1.45; }
+  else { bx = w * 0.2; by = h * 0.14; bs = h * 0.72; }
   g.save();
-  g.fillStyle = '#f2f4f7'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = r * 0.25;
-  g.beginPath(); g.roundRect(cx - r * 0.6, cy - r * 0.7, r * 0.4, r * 1.4, r * 0.1); g.roundRect(cx + r * 0.2, cy - r * 0.7, r * 0.4, r * 1.4, r * 0.1); g.fill();
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = bs * 0.08; g.shadowOffsetY = bs * 0.03;
+  g.fillStyle = c; g.strokeStyle = c; g.lineJoin = 'round'; g.lineWidth = bs * 0.1;
+  triangle(g, bx, by, bs); g.fill(); g.stroke();
+  g.restore();
+  if (on) {
+    const r = scrubBox(m), t = (m.el.currentTime || 0) / (m.el.duration || 1);
+    g.fillStyle = c;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = bs * 0.06;
+    if (m.kind === 'audio') {
+      const n = m.peaks?.length ?? 72, bw = r.w / n, mid = r.y + r.h / 2;
+      for (let i = 0; i < n; i++) {
+        const v = m.peaks ? m.peaks[i] : 0.3 + 0.25 * Math.abs(Math.sin(i * 0.7));
+        const hh = Math.max(r.h * 0.04, v * r.h);
+        g.globalAlpha = A * a * (i / n < t ? 1 : 0.4);
+        g.fillRect(r.x + i * bw + bw * 0.2, mid - hh / 2, Math.max(0.5, bw * 0.6), hh);
+      }
+      g.globalAlpha = A * a;
+      g.fillRect(r.x + r.w * t - w * 0.012, r.y - h * 0.06, w * 0.024, r.h + h * 0.12);
+    } else {
+      // the time line: played part full, the rest faint, and a round mark where the picture is
+      const mid = r.y + r.h / 2, th = Math.max(2, bs * 0.09);
+      g.globalAlpha = A * a * 0.4; g.beginPath(); g.roundRect(r.x, mid - th / 2, r.w, th, th / 2); g.fill();
+      g.globalAlpha = A * a; g.beginPath(); g.roundRect(r.x, mid - th / 2, r.w * t, th, th / 2); g.fill();
+      g.beginPath(); g.arc(r.x + r.w * t, mid, bs * 0.2, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
   g.restore();
 }
 
@@ -164,4 +218,4 @@ export function hitMedia(m: Media, x: number, y: number) {
   return p.x >= 0 && p.y >= 0 && p.x <= m.w && p.y <= m.h;
 }
 
-export function disposeMedia(m: Media) { m.el.pause(); }
+export function disposeMedia(m: Media) { m.el.pause(); m.frames?.forEach((f) => f.close()); }

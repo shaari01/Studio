@@ -62,6 +62,17 @@ export async function tintedUrl(name: string, col: RGB): Promise<string> {
   return url;
 }
 
+const plains = new Map<string, Promise<string>>();
+export function plainUrl(name: string) {
+  let p = plains.get(name);
+  if (!p) {
+    p = load(`ui/${name}.webp`).then((b) => { const c = makeCanvas(b.naturalWidth, b.naturalHeight); ctx2d(c).drawImage(b, 0, 0); return c.toDataURL('image/png'); });
+    p.catch(() => plains.delete(name));
+    plains.set(name, p);
+  }
+  return p;
+}
+
 let token = 0;
 /** Recolour every <img data-tint="name"> under root; later calls win over slower earlier ones. */
 let timer = 0, tries = 0;
@@ -71,6 +82,8 @@ export function tintAll(root: ParentNode, col: RGB, now = false) {
   if (!now) { timer = window.setTimeout(() => tintAll(root, col, true), 90); return; }
   const t = ++token;
   let missed = false;
+  // dark pictures (the charcoal) are passed through a canvas: a phone's dark mode inverts dark picture files, not drawn ones
+  root.querySelectorAll<HTMLImageElement>('img[data-plain]').forEach((im) => { plainUrl(im.dataset.plain!).then((u) => { if (im.src !== u) im.src = u; }, () => {}); });
   const all = [...root.querySelectorAll<HTMLImageElement>('img[data-tint]')].map(async (im) => {
     const url = await tintedUrl(im.dataset.tint!, col);
     if (!url.startsWith('data:')) missed = true;

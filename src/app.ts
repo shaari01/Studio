@@ -4,7 +4,7 @@ import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, TOOL_GROUPS, fam } fr
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
-import { renderMedia, playing, hitMedia, soundAlpha, waveBox } from './media';
+import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame } from './media';
 import { renderText } from './text';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
@@ -23,7 +23,7 @@ interface Primary {
   lx: number; ly: number;
 }
 /** Layers lifted for moving, scaling, turning and distorting: their content box mapped onto the quad q. */
-interface Float { layers: Layer[]; box: Rect; q: P[]; distort: boolean; mergeInto?: Layer }
+interface Float { layers: Layer[]; box: Rect; q: P[]; distort: boolean; mergeInto?: Layer; /** a single text: the frame of its own buttons (edit, delete, mirror, turn) */ textMode?: boolean }
 const sub = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
 const addv = (a: P, v: P, k = 1): P => ({ x: a.x + v.x * k, y: a.y + v.y * k });
 const dot = (a: P, b: P) => a.x * b.x + a.y * b.y;
@@ -151,11 +151,11 @@ export class App {
     for (const l of this.doc.layers) {
       const m = l.media;
       if (!m) continue;
-      if (m.kind === 'audio') {
-        // a selected sound stays clear; otherwise its button fades a moment after the finger leaves
-        if (this.floatHas(l)) m.woke = now;
-        if (playing(m) || Math.abs((m.shown ?? 1) - soundAlpha(m, now)) > 0.01) { renderMedia(l); this.dirtyRender = true; }
-      } else if (playing(m)) { renderMedia(l); this.dirtyRender = true; }
+      // drawn live by the compositor: here only whether the screen needs drawing again
+      if (m.kind === 'anim') { if (l.visible && animFrame(m, now) !== m.frame) this.dirtyRender = true; continue; }
+      // a selected sound or video keeps its button clear; otherwise it fades a moment after the finger leaves
+      if (this.floatHas(l)) m.woke = now;
+      if (playing(m) || Math.abs((m.shown ?? 1) - soundAlpha(m, now)) > 0.01) this.dirtyRender = true;
     }
     if (this.dirtyRender) {
       this.dirtyRender = false;
@@ -207,11 +207,44 @@ export class App {
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.float) {
       const h = this.xformHandles(), dist = this.float.distort;
+      if (this.float.textMode) { this.drawTextFrame(g, h.corners, this.textButtons(h.corners)); return this.drawRest(g); }
       this.poly(g, h.corners);
       // round corners scale and turn; in distort mode every handle becomes a square that pulls its point
       h.corners.forEach((p) => this.handleDot(g, p.x, p.y, dist ? 7.5 : 8.5, !dist, dist));
       h.edges.forEach((p) => this.handleDot(g, p.x, p.y, 5.5, false, dist));
     }
+    this.drawRest(g);
+  }
+  /** The text's second frame: a fine dashed line, and at its corners edit (top left), delete (top right), mirror (bottom right), scale and turn (bottom left). */
+  /** The text's buttons sit just outside its corners, so they never hide small words. */
+  private textButtons(c: { x: number; y: number }[]) {
+    const m = { x: (c[0].x + c[2].x) / 2, y: (c[0].y + c[2].y) / 2 };
+    return c.map((p) => { const v = sub(p, m), L = Math.hypot(v.x, v.y) || 1; return { x: p.x + (v.x / L) * 15, y: p.y + (v.y / L) * 15 }; });
+  }
+  private drawTextFrame(g: CanvasRenderingContext2D, c: { x: number; y: number }[], bt: { x: number; y: number }[]) {
+    const d = this.dpr;
+    g.save();
+    g.beginPath(); c.forEach((p, i) => (i ? g.lineTo(p.x * d, p.y * d) : g.moveTo(p.x * d, p.y * d))); g.closePath();
+    g.lineWidth = 3 * d; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
+    g.lineWidth = 1.4 * d; g.strokeStyle = '#5c5c60'; g.setLineDash([4 * d, 4 * d]); g.stroke(); g.setLineDash([]);
+    const icon = (p: { x: number; y: number }, draw: () => void) => {
+      g.save(); g.translate(p.x * d, p.y * d); g.scale(d, d);
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 4;
+      g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fill(); g.shadowColor = 'transparent';
+      g.strokeStyle = '#38383c'; g.fillStyle = '#38383c'; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); draw(); g.restore();
+    };
+    // pencil
+    icon(bt[0], () => { g.rotate(-Math.PI / 4); g.rect(-8, -3.5, 14, 7); g.moveTo(6, -3.5); g.lineTo(6, 3.5); g.moveTo(-8, -3.5); g.lineTo(-12, 0); g.lineTo(-8, 3.5); g.stroke(); });
+    // ×
+    icon(bt[1], () => { g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); g.stroke(); });
+    // mirror: two triangles back to back
+    icon(bt[2], () => { g.moveTo(-1.5, -7); g.lineTo(-1.5, 7); g.lineTo(-9, 7); g.closePath(); g.moveTo(1.5, -7); g.lineTo(1.5, 7); g.lineTo(9, 7); g.closePath(); g.stroke(); });
+    // scale and turn: a diagonal double arrow
+    icon(bt[3], () => { g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(-6, -6); g.lineTo(-6, -1); g.moveTo(-6, -6); g.lineTo(-1, -6); g.moveTo(6, 6); g.lineTo(6, 1); g.moveTo(6, 6); g.lineTo(1, 6); g.stroke(); });
+    g.restore();
+  }
+  private drawRest(g: CanvasRenderingContext2D) {
     if (this.shapeDrag && this.shape) {
       const d = this.dpr, S = this.shapeDrag;
       g.save();
@@ -240,20 +273,19 @@ export class App {
     const p = this.view.toDoc(cx, cy);
     for (const l of this.doc.layers) {
       const m = l.media;
-      if (!m || m.kind !== 'audio' || !playing(m) || !l.visible) continue;
-      const q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = waveBox(m);
-      const slack = m.h * 0.3;
-      if (q.x >= r.x - slack && q.x <= r.x + r.w + slack && q.y >= -slack && q.y <= m.h + slack) return { l, t: clamp((q.x - r.x) / r.w) };
+      if (!m || m.kind === 'anim' || !playing(m) || !l.visible) continue;
+      const q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
+      const slack = r.h * 0.4;
+      if (q.x >= r.x - slack && q.x <= r.x + r.w + slack && q.y >= r.y - slack && q.y <= r.y + r.h + slack) return { l, t: clamp((q.x - r.x) / r.w) };
     }
     return null;
   }
   private scrubTo(x: number, y: number) {
     const l = this.waveFor, m = l?.media;
     if (!l || !m || !isFinite(m.el.duration)) return;
-    const p = this.view.toDoc(x, y), q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = waveBox(m);
+    const p = this.view.toDoc(x, y), q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
     m.el.currentTime = clamp((q.x - r.x) / r.w) * m.el.duration;
     m.woke = performance.now();
-    renderMedia(l);
     this.requestRender();
   }
   /** Tap on a video or sound: play / pause. */
@@ -266,14 +298,23 @@ export class App {
       m.el.play().catch(() => {});
       m.el.onpause = m.el.onended = () => { renderMedia(l); this.requestRender(); };
     }
-    if (m.kind === 'audio') this.waveFor = playing(m) ? l : null;
+    this.waveFor = playing(m) ? l : null;
     setTimeout(() => { renderMedia(l); this.requestRender(); }, 40);
     this.requestRender();
+  }
+  /** Mirror a text: left-right, then upside down, then both, then as typed again. */
+  private flipText(l: Layer) {
+    const t0 = l.text;
+    if (!t0) return;
+    const t1 = { ...t0, flip: ((t0.flip ?? 0) + 1) % 4 };
+    const set = (x: typeof t0) => { l.text = x; renderText(l); this.doc.emit('pixels'); this.requestRender(); };
+    set(t1);
+    this.history.push({ bytes: 0, undo: () => set(t0), redo: () => set(t1) });
   }
   mediaLayerAt(x: number, y: number): Layer | null {
     for (let i = this.doc.layers.length - 1; i >= 0; i--) {
       const l = this.doc.layers[i];
-      if (l.visible && l.media && hitMedia(l.media, x, y)) return l;
+      if (l.visible && l.media && l.media.kind !== 'anim' && hitMedia(l.media, x, y)) return l;
     }
     return null;
   }
@@ -327,7 +368,7 @@ export class App {
     if (STUDIO && this.float) {
       for (const l of this.float.layers) {
         if (l.text) { l.text = { ...l.text, color: { ...c } }; renderText(l); this.doc.emit('pixels'); }
-        else if (l.media?.kind === 'audio') { l.media.color = { ...c }; renderMedia(l); this.doc.emit('pixels'); }
+        else if (l.media && l.media.kind !== 'anim') { l.media.color = { ...c }; renderMedia(l); this.doc.emit('pixels'); }
       }
     }
     if (remember) {
@@ -731,7 +772,7 @@ export class App {
       const w = this.waveAt(e.clientX, e.clientY);
       if (w) { this.waveFor = w.l; pr.mode = 'scrub'; this.scrubTo(e.clientX, e.clientY); return; }
       const d = this.view.toDoc(e.clientX, e.clientY), ml = this.mediaLayerAt(d.x, d.y);
-      if (ml?.media?.kind === 'audio') ml.media.woke = performance.now();
+      if (ml?.media) ml.media.woke = performance.now();
     }
     // transform handles take priority
     if (this.float) {
@@ -844,10 +885,22 @@ export class App {
       case 'draw': this.endStroke(); break;
       case 'pick': this.pickAt(e.clientX, e.clientY, false, true); break;
       case 'xform': {
-        // a tap on a handle switches between scaling and distorting
-        const k = this.xformGrab?.kind;
-        if (STUDIO && !pr.moved && dt < 350 && k && k !== 'move' && this.float && !this.float.layers.some((l) => l.media)) this.float.distort = !this.float.distort;
-        this.xformGrab = null; break;
+        // a tap on a handle switches between scaling and distorting; a text has its own frame between the two
+        const k = this.xformGrab?.kind, f = this.float;
+        const tap = STUDIO && !pr.moved && dt < 350 && k && k !== 'move' && f;
+        this.xformGrab = null;
+        if (tap && f.textMode) {
+          const l = f.layers[0];
+          if (k === 'c0') { import('./text').then((t) => t.editText(this, l)); break; }
+          if (k === 'c1') { this.ui.removeLayer(l); break; }
+          if (k === 'c2') { this.flipText(l); break; }
+          f.textMode = false; f.distort = true; break;
+        }
+        if (tap && !f.layers.some((l) => l.media)) {
+          const isText = f.layers.length === 1 && !!f.layers[0].text;
+          if (isText && !f.distort) f.textMode = true; else f.distort = !f.distort;
+        }
+        break;
       }
       case 'shape': this.placeShape(); break;
       case 'resize': {
@@ -980,8 +1033,9 @@ export class App {
   private hitXform(x: number, y: number): string | null {
     const h = this.xformHandles();
     const near = (p: { x: number; y: number }, r = 24) => Math.hypot(p.x - x, p.y - y) < r;
-    for (let i = 0; i < 4; i++) if (near(h.corners[i])) return 'c' + i;
-    for (let i = 0; i < 4; i++) if (near(h.edges[i], 20)) return 'e' + i;
+    if (this.float?.textMode) { const bt = this.textButtons(h.corners); for (let i = 0; i < 4; i++) if (near(bt[i], 22)) return 'c' + i; }
+    else for (let i = 0; i < 4; i++) if (near(h.corners[i])) return 'c' + i;
+    if (!this.float?.textMode) for (let i = 0; i < 4; i++) if (near(h.edges[i], 20)) return 'e' + i;
     const d = this.view.toDoc(x, y);
     if (inQuad(this.float!.q, d.x, d.y)) return 'move';
     // a little slack round the frame
@@ -1003,6 +1057,7 @@ export class App {
     const d = sub(b, a);
     const m = modifiers(this.primary ? [this.primary.id] : []);
     let q = q0.map((p) => ({ ...p }));
+    if (f.textMode && G.kind !== 'move' && G.kind !== 'c3') return;
     if (G.kind === 'move') q = q0.map((p) => addv(p, d));
     else if (G.kind[0] === 'c') {
       const i = +G.kind[1];
