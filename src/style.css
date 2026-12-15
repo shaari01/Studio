@@ -514,3 +514,4 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .recbar .rb.save.nudge { animation: pulse .6s ease-in-out 3; }
 .recbar .rb.sure { background: rgba(255,59,48,.35); }
 .itip.note { left: 50%; top: 40%; transform: translateX(-50%); text-align: center; }
+.itip.note { white-space: pre-line; }

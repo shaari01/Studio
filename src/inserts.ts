@@ -108,7 +108,12 @@ let app_: App | null = null;
 /** Bring a file from the device; when it cannot be opened, say so instead of doing nothing. */
 async function placeFile(app: App, f: File) {
   try { await placeFileInner(app, f); }
-  catch (e) { console.warn('file not placed', e); app.ui.note('تعذّر فتح هذا الملف: ' + (f.name || '')); }
+  catch (e: any) {
+    console.warn('file not placed', e);
+    // the reason in a word, so a failure on a phone can be told apart (memory, an unknown kind of file…)
+    const why = String(e?.message || e?.name || '').slice(0, 60);
+    app.ui.note('تعذّر فتح هذا الملف: ' + (f.name || '') + (why ? '\n(' + why + ')' : ''));
+  }
 }
 async function placeFileInner(app: App, f: File) {
   app_ = app;
@@ -123,18 +128,25 @@ async function placeFileInner(app: App, f: File) {
   }
   // a GIF, WebP or PNG that moves keeps moving, on its own layer (and stands still if it cannot be read as moving)
   if (await isAnimated(f).catch(() => false)) { if (await placeMedia(app, 'anim', f)) return; }
-  let bmp: ImageBitmap | HTMLImageElement;
-  try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' } as ImageBitmapOptions); }
-  catch {
-    try { bmp = await createImageBitmap(f); }
+  // a phone photo (12 megapixels and more) is read straight at a working size: reading it whole first is what
+  // ran an older phone out of memory, so photos from the gallery would not come in
+  const url = URL.createObjectURL(f);
+  let bmp: ImageBitmap | HTMLCanvasElement | HTMLImageElement;
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('decode')); i.src = url; });
+    const W0 = img.naturalWidth || 512, H0 = img.naturalHeight || 512, k = Math.min(1, 2048 / Math.max(W0, H0));
+    const W1 = Math.max(1, Math.round(W0 * k)), H1 = Math.max(1, Math.round(H0 * k));
+    try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image', resizeWidth: W1, resizeHeight: H1, resizeQuality: 'high' } as ImageBitmapOptions); }
     catch {
-      // SVG, HEIC and others the browser reads only as an <img>
-      bmp = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+      // SVG and the like: drawn from the <img> itself
+      const c = makeCanvas(W1, H1), g = ctx2d(c);
+      if (!g) throw new Error('memory');
+      g.drawImage(img, 0, 0, W1, H1); bmp = c;
     }
-  }
-  const w = (bmp as any).naturalWidth || bmp.width || 512, h = (bmp as any).naturalHeight || bmp.height || 512;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const w = bmp.width, h = bmp.height;
   placeImage(app, bmp, w, h, 'image');
-  if ('close' in bmp) bmp.close();
+  if ('close' in bmp) bmp.close(); else if (bmp instanceof HTMLCanvasElement) bmp.width = bmp.height = 1;
 }
 
 /** The flattened picture Photoshop keeps at the end of a PSD (8-bit RGB or grey, raw or RLE). */
