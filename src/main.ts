@@ -57,3 +57,20 @@ async function start() {
   (window as any).__app = app;
 }
 start();
+
+// Studio fills the whole screen, in the browser too: the browser asks for a touch first, so the first touch
+// (and the first one after leaving full screen) takes it
+if (STUDIO) {
+  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || (navigator as any).standalone;
+  const de = document.documentElement as any;
+  if (!installed && (de.requestFullscreen || de.webkitRequestFullscreen)) {
+    addEventListener('pointerup', () => {
+      const d = document as any;
+      if (d.fullscreenElement || d.webkitFullscreenElement) return;
+      try {
+        const r = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen();
+        r?.catch?.(() => {});
+      } catch { /* not allowed here */ }
+    }, true);
+  }
+}

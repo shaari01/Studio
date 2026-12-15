@@ -18,6 +18,13 @@ export class Layer {
   text?: import('./text').TextSpec;
   /** A name, number or sign the artist gave the layer. */
   name?: string;
+  /**
+   * A picture brought in whole (photo, page of a PDF, note, table…): kept with its own pixels and place, so it
+   * can be moved beside the paper and stay in sight there (a reference to draw from), and come back unharmed.
+   */
+  obj?: { src: HTMLCanvasElement; m: DOMMatrix };
+  /** The version at which `obj` or `text` last drew the layer: any later change to its pixels makes it a plain picture. */
+  drawnAt?: number;
   /** What was brought onto it from the device or the + menu (image, table, audio, video, anim, pdf, note, text): its mark in the layers list. */
   kind?: string;
   constructor(w: number, h: number) {

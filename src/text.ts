@@ -59,17 +59,17 @@ function measure(spec: TextSpec) {
   return { lines, pd, W, H: Math.ceil(spec.fs * LH * lines.length) };
 }
 
-/** Draw the text into its layer, from its words, font, colour and place. */
-export function renderText(l: Layer) {
-  const spec = l.text!, g = l.ctx;
-  const { lines, pd, W, H } = measure(spec);
+/** The text's own box (before its place on the paper): width and height in document px. */
+export function textSize(spec: TextSpec) { const { W, H } = measure(spec); return { w: W, h: H }; }
+
+/** Draw the words with `base` (the screen, or the layer) under their own place. */
+export function paintText(g: CanvasRenderingContext2D, spec: TextSpec, base: DOMMatrix) {
+  const { lines, pd, W } = measure(spec);
   g.save();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, l.canvas.width, l.canvas.height);
-  const M = new DOMMatrix(spec.m), f = spec.flip ?? 0;
+  const M = base.multiply(new DOMMatrix(spec.m)), f = spec.flip ?? 0;
   // mirrored in its own box, so it stays where it was
   if (f & 1) M.translateSelf(W, 0).scaleSelf(-1, 1);
-  if (f & 2) M.translateSelf(0, H).scaleSelf(1, -1);
+  if (f & 2) M.translateSelf(0, measure(spec).H).scaleSelf(1, -1);
   g.setTransform(M);
   g.font = fontOf(spec.font, spec.fs); g.fillStyle = rgbStr(spec.color); g.textBaseline = 'middle';
   const rtl = hasRtl(spec.s), al = spec.align ?? (rtl ? 'right' : 'left');
@@ -77,7 +77,15 @@ export function renderText(l: Layer) {
   const x = al === 'right' ? W - pd : al === 'center' ? W / 2 : pd;
   lines.forEach((s, i) => g.fillText(s, x, spec.fs * LH * (i + 0.5)));
   g.restore();
+}
+
+/** Draw the text into its layer, from its words, font, colour and place. */
+export function renderText(l: Layer) {
+  const g = l.ctx;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, l.canvas.width, l.canvas.height); g.restore();
+  paintText(g, l.text!, new DOMMatrix());
   l.touch();
+  l.drawnAt = l.version;
 }
 export async function renderTextWhenReady(l: Layer) {
   if (!l.text) return;

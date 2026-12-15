@@ -480,3 +480,33 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .textedit .tbar .ib { --btn: 34px; --ico: 26px; }
 .textedit .tbar .ib.al svg { width: 18px; height: 18px; }
 .fontstrip .fs { padding: 2px 7px; border-radius: 8px; }
+/* ------------------------------------------------ install hint (when the browser does not offer its own) */
+.itip { position: fixed; left: calc(var(--sal) + 8px); top: calc(var(--sat) + 62px); max-width: min(300px, 80vw); display: none;
+  padding: 10px 12px; border-radius: 14px; background: rgba(30,30,34,.92); color: #f2f2f4; font: 14px/1.6 "IBM Plex Sans Arabic", system-ui, sans-serif;
+  direction: rtl; box-shadow: 0 8px 24px rgba(0,0,0,.4); z-index: 60; }
+.itip.show { display: block; animation: rise .18s ease-out; }
+.itip b { color: #ffd27a; font-weight: 700; }
+/* ------------------------------------------------ save: the four kinds, from the right */
+#export.open { direction: rtl; gap: 14px; }
+#export .ib { --btn: 68px; --ico: 60px; }
+#export .ib .pic { width: var(--ico); height: var(--ico); object-fit: contain; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+
+/* ------------------------------------------------ screen recording */
+.recbar { position: fixed; z-index: 80; top: calc(var(--sat, 0px) + 8px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 30px; direction: ltr;
+  background: rgba(28,28,32,.88); box-shadow: 0 6px 20px rgba(0,0,0,.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.recbar .rb { width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; touch-action: manipulation; }
+.recbar .rb svg { width: 32px; height: 32px; }
+.recbar .rb.on { background: rgba(255,159,10,.28); }
+.recbar .rb.off { opacity: .3; pointer-events: none; }
+.recbar .rb.rec.live { background: rgba(255,59,48,.25); }
+.recbar .rb.save { width: 54px; height: 54px; }
+.recbar .rb.save .pic { width: 48px; height: 48px; }
+.recbar .rtime { min-width: 44px; text-align: center; color: #f2f2f4; font: 600 15px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.recbar.live .rtime { color: #ff6b61; }
+.recbar.paused .rtime { animation: pulse 1.2s ease-in-out infinite; }
+.recink { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 70; pointer-events: none; }
+.recink.on { pointer-events: auto; touch-action: none; }
+.reccam { position: fixed; z-index: 75; right: 14px; bottom: 110px; width: 112px; height: 112px; border-radius: 50%; overflow: hidden;
+  border: 3px solid rgba(255,255,255,.9); box-shadow: 0 6px 18px rgba(0,0,0,.45); touch-action: none; background: #000; }
+.reccam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }

@@ -2,7 +2,7 @@
 import { Doc, Layer } from './doc';
 import { makeCanvas, ctx2d, Rect } from './util';
 import { drawQuad, P } from './warp';
-import { drawMedia } from './media';
+import { drawFree, freeOf } from './free';
 
 export class View {
   x = 0; y = 0; s = 1; r = 0; // screen = T(x,y)·R(r)·S(s)·doc
@@ -40,7 +40,7 @@ function checkerPattern(g: CanvasRenderingContext2D) {
 export interface FloatLayer { layers: Layer[]; box: Rect; q: P[]; m: DOMMatrix | null }
 
 /** One picture of everything that does not move, between the layers that do (a playing sound or video, a moving picture). */
-let cache: { key: string; segs: HTMLCanvasElement[]; live: Layer[] } | null = null;
+let cache: { key: string; segs: HTMLCanvasElement[]; empty: boolean[]; live: Layer[] } | null = null;
 const MAX_LIVE = 3;
 
 /**
@@ -50,13 +50,20 @@ const MAX_LIVE = 3;
  */
 export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number, vw: number, vh: number, float: FloatLayer | null, animating = false) {
   const live = doc.layers.filter((l) => l.visible && l.media?.ready);
+  // the picture of the still layers is kept whenever something plays, and only drawn again when one of them
+  // changes (its version), the view moves or a layer is lifted: a tap on a list no longer repaints everything
+  // under a playing video, which is what made the paper flash white on phones
   if (!animating || float || !live.length || live.length > MAX_LIVE) { cache = null; drawAll(g, doc, view, dpr, vw, vh, float); return; }
   const key = [view.x, view.y, view.s, view.r, dpr, vw, vh, doc.bgColor, doc.bgVisible, doc.w, doc.h,
-    ...doc.layers.map((l) => l.id + ':' + l.version + ':' + +l.visible + ':' + l.opacity + (l.media ? 'M' : ''))].join('|');
+    ...doc.layers.map((l) => l.id + ':' + l.version + ':' + +l.visible + ':' + l.opacity + ':' + (freeOf(l) ?? '') + (l.obj ? l.obj.m.toString() : '') + (l.text ? l.text.m.join(',') + (l.text.flip ?? 0) : ''))].join('|');
   const W = Math.round(vw * dpr), H = Math.round(vh * dpr);
   if (!cache || cache.key !== key) {
-    const segs = cache?.segs ?? [];
+    const segs = cache?.segs ?? [], empty: boolean[] = [];
     for (let i = 0; i <= live.length; i++) {
+      const from0 = i === 0 ? 0 : doc.layers.indexOf(live[i - 1]) + 1, to0 = i === live.length ? doc.layers.length : doc.layers.indexOf(live[i]);
+      // nothing between two playing layers: no picture to keep (phones have little memory for big canvases)
+      empty[i] = i > 0 && !doc.layers.slice(from0, to0).some((l) => l.visible);
+      if (empty[i]) continue;
       let c = segs[i];
       if (!c) { c = makeCanvas(W, H); segs[i] = c; }
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
@@ -67,7 +74,7 @@ export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr
       drawAll(cg, doc, view, dpr, vw, vh, null, i === 0, doc.layers.slice(from, to));
     }
     segs.length = live.length + 1;
-    cache = { key, segs, live };
+    cache = { key, segs, empty, live };
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
@@ -75,14 +82,12 @@ export function composite(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr
   const base = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiplySelf(view.matrix()), now = performance.now();
   live.forEach((l, i) => {
     g.save();
-    g.setTransform(base); g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.globalAlpha = l.opacity;
-    g.setTransform(base.multiply(l.media!.m));
-    drawMedia(g, l.media!, now);
+    drawFree(g, l, base, now);
     g.restore();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(cache!.segs[i + 1], 0, 0);
+    if (!cache!.empty[i + 1]) g.drawImage(cache!.segs[i + 1], 0, 0);
   });
 }
 
@@ -113,28 +118,26 @@ function drawAll(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number,
   g.setTransform(base);
   g.imageSmoothingEnabled = view.s < 2;
   g.imageSmoothingQuality = 'high';
-  // clip to the paper so floating/transformed content does not spill out
-  g.save();
-  g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
   const now = performance.now();
   for (const l of only ?? doc.layers) {
     if (!l.visible) continue;
     g.globalAlpha = l.opacity;
-    const fl = !!float && float.layers.includes(l), md = l.media;
-    if (md?.ready && !(fl && !float!.m)) {
-      // video, sound and moving pictures are drawn live from their source, never through the layer's pixels:
-      // repainting a whole layer every frame is what made the other layers flicker on phones
-      const mm = md.m;
-      g.setTransform((fl ? base.multiply(float!.m!) : base).multiply(mm));
-      drawMedia(g, md, now);
-      g.setTransform(base);
+    const fl = !!float && float.layers.includes(l), free = freeOf(l);
+    if (free && !(fl && !float!.m)) {
+      // pictures, pages, text, video and sound are drawn from their own source: sharp at every zoom, live while
+      // playing, and in sight beside the paper too, where one may keep them to draw from
+      g.imageSmoothingEnabled = true;
+      drawFree(g, l, fl ? base.multiply(float!.m!) : base, now);
+      g.imageSmoothingEnabled = view.s < 2;
     } else if (fl) {
+      // a lifted drawing stays on the paper
+      g.save(); g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip();
       if (float!.m) { g.setTransform(base.multiply(float!.m)); g.drawImage(l.canvas, 0, 0); }
       else drawQuad(g, l.canvas, float!.box, float!.q, 10);
+      g.restore();
       g.setTransform(base);
     } else g.drawImage(l.canvas, 0, 0);
   }
-  g.restore();
   g.globalAlpha = 1;
   g.setTransform(1, 0, 0, 1, 0, 0);
 }

@@ -6,6 +6,7 @@ import { STUDIO } from './config';
 import { cutLayer } from './cutter';
 import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame } from './media';
 import { renderText } from './text';
+import { freeOf, freeBox, offPaper, hitFree, renderObj } from './free';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
 import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr } from './util';
@@ -159,7 +160,10 @@ export class App {
       if (this.floatHas(l)) m.woke = now;
       if (playing(m) || Math.abs((m.shown ?? 1) - soundAlpha(m, now)) > 0.01) this.dirtyRender = true;
     }
-    if (before || this.shapeDrag || this.resizeMode) still = false;
+    // while something plays, the still layers are kept as one picture (it is drawn again only when one of them
+    // changes); otherwise any other change draws everything afresh
+    const plays = this.doc.layers.some((l) => l.visible && l.media && l.media.kind !== 'anim' && playing(l.media));
+    if ((before && !plays) || this.shapeDrag || this.resizeMode) still = false;
     if (this.dirtyRender) {
       this.dirtyRender = false;
       composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer(), still);
@@ -385,7 +389,11 @@ export class App {
   // ---------------------------------------------------------------- layer transform (tap to select)
   layerAt(x: number, y: number): number {
     const xi = Math.floor(x), yi = Math.floor(y);
-    if (xi < 0 || yi < 0 || xi >= this.doc.w || yi >= this.doc.h) return -2;
+    if (xi < 0 || yi < 0 || xi >= this.doc.w || yi >= this.doc.h) {
+      // beside the paper only the free pieces kept there (a picture, a page, a video…) can be taken
+      for (let i = this.doc.layers.length - 1; i >= 0; i--) { const l = this.doc.layers[i]; if (l.visible && hitFree(l, x, y)) return i; }
+      return -2;
+    }
     for (let i = this.doc.layers.length - 1; i >= 0; i--) {
       const l = this.doc.layers[i];
       if (!l.visible) continue;
@@ -420,7 +428,7 @@ export class App {
     if (add) layers = [...prev.filter((x) => this.doc.indexOf(x) >= 0 && !x.locked), l];
     let box: Rect | null = null;
     for (const x of layers) {
-      const b = this.contentBox(x);
+      const b = freeOf(x) ? freeBox(x) : this.contentBox(x);
       if (!b) continue;
       if (!box) box = { ...b };
       else { const x1 = Math.max(box.x + box.w, b.x + b.w), y1 = Math.max(box.y + box.h, b.y + b.h); box.x = Math.min(box.x, b.x); box.y = Math.min(box.y, b.y); box.w = x1 - box.x; box.h = y1 - box.y; }
@@ -432,17 +440,33 @@ export class App {
   /** Lay a placed piece into the layer under it, as one undoable step. */
   private settle(f: Float, still: boolean) {
     const doc = this.doc, tmp = f.layers[0], target = f.mergeInto!;
+    const m = still ? new DOMMatrix() : isAffine(f.q) ? affineOf(f.box, f.q) : null;
+    if (tmp.obj && m && doc.indexOf(tmp) >= 0 && offPaper(tmp, doc.w, doc.h, m)) {
+      // a picture let go partly or wholly beside the paper keeps its own layer, whole, and stays in sight there
+      tmp.obj.m = m.multiply(tmp.obj.m); renderObj(tmp);
+      const i = doc.indexOf(tmp);
+      doc.active = i;
+      this.history.push({
+        bytes: tmp.obj.src.width * tmp.obj.src.height * 4,
+        undo: () => { doc.layers.splice(doc.indexOf(tmp), 1); doc.active = Math.min(doc.indexOf(target), doc.layers.length - 1); doc.emit('layers'); },
+        redo: () => { doc.layers.splice(i, 0, tmp); doc.active = i; doc.emit('layers'); },
+      });
+      doc.emit('layers');
+      this.ui.refreshLayers();
+      return;
+    }
     const ti = doc.indexOf(tmp);
     if (ti >= 0) doc.layers.splice(ti, 1);
     if (doc.indexOf(target) < 0) return;
     const before = snap(target);
     const g = target.ctx;
     g.save(); g.imageSmoothingQuality = 'high';
-    if (still) g.drawImage(tmp.canvas, 0, 0);
-    else if (isAffine(f.q)) { g.setTransform(affineOf(f.box, f.q)); g.drawImage(tmp.canvas, 0, 0); }
+    if (tmp.obj && m) { g.setTransform(m.multiply(tmp.obj.m)); g.drawImage(tmp.obj.src, 0, 0); }
+    else if (still) g.drawImage(tmp.canvas, 0, 0);
+    else if (m) { g.setTransform(m); g.drawImage(tmp.canvas, 0, 0); }
     else drawQuad(g, tmp.canvas, f.box, f.q, 32);
     g.restore();
-    tmp.canvas.width = tmp.canvas.height = 1;
+    tmp.canvas.width = tmp.canvas.height = 1; delete tmp.obj;
     const after = snap(target);
     target.touch();
     doc.active = doc.indexOf(target);
@@ -474,6 +498,15 @@ export class App {
         continue;
       }
       if (l.text) delete l.text; // pulled out of shape: from now on it is a picture
+      if (l.obj && freeOf(l) === 'obj' && m) {
+        // a kept picture moves whole, beside the paper too
+        const o = l.obj, m0 = o.m, m1 = m.multiply(m0);
+        const set = (x: DOMMatrix) => { if (!l.obj) l.obj = o; o.m = x; renderObj(l); doc.emit('pixels'); };
+        set(m1);
+        undo.push(() => set(m0)); redo.push(() => set(m1));
+        continue;
+      }
+      if (l.obj) delete l.obj; // pulled out of shape: from now on it is a picture
       if (l.media) {
         if (!m) continue;
         const med = l.media, m0 = med.m, m1 = m.multiply(m0);
@@ -538,7 +571,7 @@ export class App {
     if (!target || target.media || target.text || target.locked || !target.visible) {
       const l = doc.newLayer(doc.active + 1);
       if (!l) { this.ui.flashPlus(); return null; }
-      fill(l); l.touch();
+      fill(l); if (l.drawnAt !== l.version) l.touch();
       const i = doc.indexOf(l);
       this.history.push({
         bytes: doc.w * doc.h * 4,
@@ -552,7 +585,7 @@ export class App {
     const tmp = new Layer(doc.w, doc.h);
     const ti = doc.indexOf(target) + 1;
     doc.layers.splice(ti, 0, tmp);
-    fill(tmp); tmp.touch();
+    fill(tmp); if (tmp.drawnAt !== tmp.version) tmp.touch();
     this.startFloat(ti);
     if (!this.float) { doc.layers.splice(doc.indexOf(tmp), 1); doc.active = doc.indexOf(target); doc.emit('layers'); return null; }
     this.float.mergeInto = target;
@@ -639,8 +672,10 @@ export class App {
     }
     let l = d.layers[d.active];
     if (l.text && this.tool === 'cutter') delete l.text; // cut: the words become a picture
-    if ((l.media || l.text) && this.tool !== 'cutter') {
-      // a video, sound or text layer is not painted on: the stroke goes onto a fresh layer above it
+    // a kept picture wholly on the paper takes paint (it becomes a plain picture); one beside the paper keeps itself
+    if (freeOf(l) === 'obj' && (this.tool === 'cutter' || !offPaper(l, d.w, d.h))) delete l.obj;
+    if ((l.media || l.text || l.obj) && this.tool !== 'cutter') {
+      // a video, sound, text or kept picture is not painted on: the stroke goes onto a fresh layer above it
       const n = d.newLayer(d.active + 1);
       if (!n) { this.flashIcon('lock'); return null; }
       const i = d.indexOf(n);
@@ -765,7 +800,8 @@ export class App {
 
     const pr: Primary = { id: e.pointerId, type: e.pointerType, mode: 'pending', sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t0: e.timeStamp, moved: false, buf: [], timer: 0 };
     this.primary = pr;
-    this.ui.closePanels(true);
+    // a touch on the paper (or beside it) puts away whatever list is open: tools, colours, layers
+    this.ui.closePanels();
 
     if ((e.pointerType === 'mouse' && e.button === 1) || this.space) { pr.mode = 'pan'; return; }
     if (e.altKey) { pr.mode = 'pick'; this.pickAt(e.clientX, e.clientY, true); return; }

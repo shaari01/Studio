@@ -2,6 +2,7 @@
 import { Doc, Layer } from './doc';
 import { DB_NAME, PREF } from './config';
 import { createMedia, renderMedia, loadPeaks } from './media';
+import { freeOf, renderObj } from './free';
 
 const DB = DB_NAME, V = 1;
 function open(): Promise<IDBDatabase> {
@@ -33,10 +34,13 @@ const get = <T>(k: string) => tx<T>('readonly', (s) => s.get(k) as IDBRequest<T>
 interface Meta {
   w: number; h: number; bgColor: string; bgVisible: boolean; active: number;
   layers: { key: string; visible: boolean; locked: boolean; opacity: number; name?: string; kind?: string; text?: import('./text').TextSpec;
-    media?: { kind: import('./media').MediaKind; m: number[]; w: number; h: number; color?: { r: number; g: number; b: number } } }[];
+    media?: { kind: import('./media').MediaKind; m: number[]; w: number; h: number; color?: { r: number; g: number; b: number } };
+    /** a picture kept whole: its own pixels under `okey`, and its place */
+    obj?: { okey: string; m: number[] } }[];
 }
 
 const saved = new Map<Layer, { key: string; version: number }>();
+const savedObj = new Map<HTMLCanvasElement, string>();
 let saving = false;
 let keySeq = Date.now();
 
@@ -71,7 +75,17 @@ export async function saveDoc(doc: Doc) {
         saved.set(l, s);
       }
       live.add(s.key);
-      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, text: l.text });
+      let obj: Meta['layers'][number]['obj'];
+      if (freeOf(l) === 'obj') {
+        const o = l.obj!;
+        let okey = savedObj.get(o.src);
+        if (!okey) {
+          const blob: Blob | null = await new Promise((r) => o.src.toBlob(r, 'image/png'));
+          if (blob) { okey = 'L' + keySeq++; await put(okey, blob); savedObj.set(o.src, okey); }
+        }
+        if (okey) { live.add(okey); obj = { okey, m: [o.m.a, o.m.b, o.m.c, o.m.d, o.m.e, o.m.f] }; }
+      }
+      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, text: freeOf(l) === 'text' ? l.text : undefined, obj });
     }
     const meta: Meta = { w: doc.w, h: doc.h, bgColor: doc.bgColor, bgVisible: doc.bgVisible, active: doc.active, layers: metaLayers };
     await put('meta', meta);
@@ -111,6 +125,14 @@ export async function loadDoc(): Promise<Doc | null> {
         const bmp = await createImageBitmap(blob);
         l.ctx.drawImage(bmp, 0, 0);
         bmp.close?.();
+        if (m.text) l.drawnAt = l.version;
+        const ob = m.obj && await get<Blob>(m.obj.okey);
+        if (ob) {
+          const b2 = await createImageBitmap(ob), c = document.createElement('canvas');
+          c.width = b2.width; c.height = b2.height; c.getContext('2d')!.drawImage(b2, 0, 0); b2.close?.();
+          l.obj = { src: c, m: new DOMMatrix(m.obj!.m) }; renderObj(l);
+          savedObj.set(c, m.obj!.okey);
+        }
       }
       saved.set(l, { key: m.key, version: l.version });
       doc.layers.push(l);

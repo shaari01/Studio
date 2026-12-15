@@ -11,6 +11,7 @@ import { preloadRibbons, ribbonReady } from './ribbon';
 import { SHAPES, ShapeKind, isLine } from './shapes';
 import { modifiers } from './mods';
 import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
+import { renderObj } from './free';
 import { makePng, makeJpg, makePsd, makePdf, deliver } from './exporter';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
@@ -287,15 +288,28 @@ export class UI {
     let deferred: any = null;
     const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || (navigator as any).standalone;
     if (standalone) return;
-    addEventListener('beforeinstallprompt', (e: Event) => { e.preventDefault(); deferred = e; b.classList.add('show'); });
+    // the button is always there in the browser: the browser offers its own install only now and then
+    // (not again soon after the app was removed, and never in some browsers), so without it a tap explains the menu way
+    b.classList.add('show');
+    addEventListener('beforeinstallprompt', (e: Event) => { e.preventDefault(); deferred = e; });
     addEventListener('appinstalled', () => { deferred = null; b.classList.remove('show'); });
+    const tip = el('div', 'itip');
+    const samsung = /SamsungBrowser/i.test(navigator.userAgent);
+    tip.innerHTML = samsung
+      ? 'لتثبيت التطبيق: اضغط قائمة المتصفح <b>☰</b> في الأسفل، ثم <b>إضافة الصفحة إلى</b> ← <b>الشاشة الرئيسية</b>.'
+      : 'لتثبيت التطبيق: اضغط قائمة المتصفح <b>⋮</b> في الأعلى، ثم <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.';
+    onTap(tip, () => tip.classList.remove('show'));
     onTap(b, async () => {
-      if (!deferred) return;
-      deferred.prompt();
-      try { await deferred.userChoice; } catch { /* ignored */ }
-      deferred = null; b.classList.remove('show');
+      if (deferred) {
+        deferred.prompt();
+        try { const c = await deferred.userChoice; if (c?.outcome === 'accepted') b.classList.remove('show'); } catch { /* ignored */ }
+        deferred = null;
+        return;
+      }
+      tip.classList.toggle('show');
+      setTimeout(() => tip.classList.remove('show'), 9000);
     });
-    this.root.append(b);
+    this.root.append(b, tip);
   }
   refreshTools() {
     const app = this.app, inHand = !app.idle && !app.shape;
@@ -568,8 +582,8 @@ export class UI {
     }
     for (const c of g.children) (c as HTMLElement).classList.toggle('sel', +(c as HTMLElement).dataset.id! === sel);
   }
-  /** Studio: once a mark is chosen the list steps aside and the paper is free. */
-  private picked() { if (STUDIO) this.closePanels(true); }
+  /** Studio: a chosen mark leaves its list open beside the paper; a touch on the paper puts it away. */
+  private picked() { /* the list stays until the paper is touched */ }
   private kprev = new Map<number, HTMLCanvasElement>();
   private kprevColor = '';
   private kToken = 0;
@@ -767,10 +781,15 @@ export class UI {
     const pick = (e: PointerEvent, start = false) => {
       const r = this.wheel.getBoundingClientRect();
       const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      const R = r.width / 2, d = Math.hypot(x, y), half = (R * 0.8 * Math.SQRT1_2) * 0.96;
-      if (start) mode = d > R * 0.8 ? 'ring' : Math.abs(x) <= half + 6 && Math.abs(y) <= half + 6 ? 'sv' : null;
+      const R = r.width / 2, d = Math.hypot(x, y), half = R * 0.8 * 0.9;
+      if (start) mode = d > R * 0.8 ? 'ring' : d <= half + 6 ? 'sv' : null;
       if (mode === 'ring') this.hsv.h = ((Math.atan2(y, x) * 180) / Math.PI + 450) % 360;
-      else if (mode === 'sv') { this.hsv.s = clamp((x + half) / (2 * half)); this.hsv.v = clamp(1 - (y + half) / (2 * half)); }
+      else if (mode === 'sv') {
+        // the shades fill a round disc: a finger past its edge slides along the rim
+        let px = x, py = y; const k = Math.hypot(px, py);
+        if (k > half) { px *= half / k; py *= half / k; }
+        this.hsv.s = clamp((px + half) / (2 * half)); this.hsv.v = clamp(1 - (py + half) / (2 * half));
+      }
       else return;
       this.base = hsvToRgb(this.hsv.h, this.hsv.s, this.hsv.v);
       this.app.useColor(this.base);
@@ -801,14 +820,17 @@ export class UI {
     const bevel = g.createRadialGradient(R, R * 0.7, rin * 0.6, R, R, R);
     bevel.addColorStop(0.7, 'rgba(255,255,255,0)'); bevel.addColorStop(0.86, 'rgba(255,255,255,.22)'); bevel.addColorStop(1, 'rgba(0,0,0,.28)');
     g.fillStyle = bevel; g.beginPath(); g.arc(R, R, R - 2 * dpr, 0, Math.PI * 2); g.arc(R, R, rin, 0, Math.PI * 2, true); g.fill();
-    // SV square
-    const half = rin * Math.SQRT1_2 * 0.96, x0 = R - half, y0 = R - half, w = half * 2;
+    // the shades of the hue, in a round disc inside the ring
+    const half = rin * 0.9, x0 = R - half, y0 = R - half, w = half * 2;
+    g.save();
+    g.beginPath(); g.arc(R, R, half, 0, Math.PI * 2); g.clip();
     g.fillStyle = rgbStr(hsvToRgb(this.hsv.h, 1, 1)); g.fillRect(x0, y0, w, w);
     let gr = g.createLinearGradient(x0, 0, x0 + w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(x0, y0, w, w);
     gr = g.createLinearGradient(0, y0, 0, y0 + w); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000');
     g.fillStyle = gr; g.fillRect(x0, y0, w, w);
-    g.strokeStyle = 'rgba(255,255,255,.15)'; g.lineWidth = dpr; g.strokeRect(x0, y0, w, w);
+    g.restore();
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = dpr; g.beginPath(); g.arc(R, R, half, 0, Math.PI * 2); g.stroke();
     // markers
     const ring = (x: number, y: number, col: string) => {
       g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 4 * dpr;
@@ -817,7 +839,11 @@ export class UI {
     };
     const ha = ((this.hsv.h - 90) * Math.PI) / 180, hr = (R - 2 * dpr + rin) / 2;
     ring(R + Math.cos(ha) * hr, R + Math.sin(ha) * hr, rgbStr(hsvToRgb(this.hsv.h, 1, 1)));
-    ring(x0 + this.hsv.s * w, y0 + (1 - this.hsv.v) * w, rgbStr(this.base));
+    {
+      let px = (this.hsv.s * 2 - 1) * half, py = ((1 - this.hsv.v) * 2 - 1) * half; const k = Math.hypot(px, py);
+      if (k > half) { px *= half / k; py *= half / k; }
+      ring(R + px, R + py, rgbStr(this.base));
+    }
     this.drawSwatches();
   }
   private drawSwatches() {
@@ -1076,8 +1102,6 @@ export class UI {
             this.menuFor = null; app.startFloat(i);
             // an empty layer has nothing to frame: a second tap opens its menu all the same
             if (!app.floatHas(l)) { doc.active = i; if (was && !this.held) this.menuFor = l; }
-            // a layer chosen to work on: the list steps aside and leaves the paper free
-            if (!was) { this.closePanels(); return; }
           } else { app.commitFloat(); doc.active = i; this.menuFor = this.held ? null : l; }
           this.refreshLayers();
           return;
@@ -1170,7 +1194,8 @@ export class UI {
     const l = doc.newLayer(i + 1);
     if (!l) return;
     l.ctx.drawImage(src.canvas, 0, 0); l.opacity = src.opacity; l.touch();
-    if (src.text) l.text = { ...src.text };
+    if (src.text) { l.text = { ...src.text }; if (src.drawnAt === src.version) l.drawnAt = l.version; }
+    if (src.obj && src.drawnAt === src.version) { l.obj = { src: src.obj.src, m: src.obj.m.translate(24 / this.app.view.s / src.obj.m.a, 24 / this.app.view.s / src.obj.m.d) }; renderObj(l); }
     l.kind = src.kind; if (src.name) l.name = src.name;
     if (src.media) {
       const sm = src.media;
@@ -1231,12 +1256,14 @@ export class UI {
       b.classList.remove('busy');
     };
     const doc = () => this.app.doc;
-    const imgSvg = I.iconImage(), psdSvg = I.iconPsd(), pdfSvg = I.iconPdf();
-    const png = btn(imgSvg), psd = btn(psdSvg), pdf = btn(pdfSvg);
-    onTap(png, run(png, () => makePng(doc()), imgSvg), run(png, () => makeJpg(doc()), imgSvg));
-    onTap(psd, run(psd, () => makePsd(doc()), psdSvg));
-    onTap(pdf, run(pdf, () => makePdf(doc()), pdfSvg));
-    p.append(png, psd, pdf);
+    // from the right: a film of the screen (a lesson), PDF, layered PSD, picture (JPG; held: PNG)
+    const mp4Pic = I.pic('s-mp4'), pdfPic = I.pic('s-pdf'), psdPic = I.pic('s-psd'), jpgPic = I.pic('s-jpg');
+    const mp4 = btn(mp4Pic), pdf = btn(pdfPic), psd = btn(psdPic), jpg = btn(jpgPic);
+    onTap(mp4, () => { this.closePanels(); import('./recorder').then((r) => r.openRecorder(this.app)); });
+    onTap(pdf, run(pdf, () => makePdf(doc()), pdfPic));
+    onTap(psd, run(psd, () => makePsd(doc()), psdPic));
+    onTap(jpg, run(jpg, () => makeJpg(doc()), jpgPic), run(jpg, () => makePng(doc()), jpgPic));
+    p.append(mp4, pdf, psd, jpg);
     p.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(this.scrim, p);
   }

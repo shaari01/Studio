@@ -7,6 +7,7 @@ import { createMedia, renderMedia, loadPeaks, Media, MediaKind, isAnimated } fro
 import { rgbStr, makeCanvas, ctx2d, RGB, shade } from './util';
 import * as I from './icons';
 import { editText, renderText, TextSpec } from './text';
+import { makeObj, renderObj } from './free';
 
 const FONT = '"IBM Plex Sans Arabic", system-ui, sans-serif';
 const hasRtl = (s: string) => /[֐-ࣿיִ-ﻼ]/.test(s);
@@ -19,7 +20,7 @@ function addLayer(app: App, fill: (l: Layer) => void, select = true): Layer | nu
   app.commitFloat(); app.endResize();
   const l = doc.newLayer(doc.active + 1);
   if (!l) { app.ui.flashPlus(); return null; }
-  fill(l); l.touch();
+  fill(l); if (l.drawnAt !== l.version) l.touch();
   const i = doc.indexOf(l);
   app.history.push({
     bytes: doc.layerBytes(),
@@ -40,16 +41,21 @@ function viewSpot(app: App) {
 }
 
 /** Draw a canvas-sized picture centred in view, fitted to `frac` of the visible area. */
-function placeImage(app: App, src: CanvasImageSource, w: number, h: number, frac = 0.7) {
+function placeImage(app: App, src: CanvasImageSource, w: number, h: number, ...rest: (number | string)[]) {
+  const frac = (rest.find((x) => typeof x === 'number') as number | undefined) ?? 0.7, kind = rest.find((x) => typeof x === 'string') as string | undefined;
   const { x, y, k } = viewSpot(app);
   const maxW = Math.min(app.vw * frac * k, app.doc.w * 0.98), maxH = Math.min(app.vh * frac * k, app.doc.h * 0.98);
   const s = Math.min(1, maxW / w, maxH / h);
   const W = w * s, H = h * s;
-  return addLayer(app, (l) => {
-    l.ctx.save(); l.ctx.imageSmoothingQuality = 'high';
-    l.ctx.drawImage(src, x - W / 2, y - H / 2, W, H);
-    l.ctx.restore();
+  const l = addLayer(app, (l) => {
+    // kept whole with its place: it can be set beside the paper to draw from, and settles into the layer
+    // in hand only when let go on the paper
+    l.obj = makeObj(src, w, h, x - W / 2, y - H / 2, W, H);
+    renderObj(l);
+    if (kind) l.kind = kind;
   });
+  app.ui.refreshLayers();
+  return l;
 }
 
 // ---------------------------------------------------------------- shapes
@@ -107,7 +113,7 @@ async function placeFile(app: App, f: File) {
   if (f.type === 'application/pdf' || name.endsWith('.pdf')) return placePdf(app, f);
   if (name.endsWith('.psd') || f.type === 'image/vnd.adobe.photoshop') {
     const c = await readPsd(f);
-    if (c) { mark(placeImage(app, c, c.width, c.height), 'image'); c.width = c.height = 1; }
+    if (c) { placeImage(app, c, c.width, c.height, 'image'); c.width = c.height = 1; }
     return;
   }
   // a GIF, WebP or PNG that moves keeps moving, on its own layer
@@ -119,7 +125,7 @@ async function placeFile(app: App, f: File) {
     bmp = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
   }
   const w = (bmp as any).naturalWidth || bmp.width || 512, h = (bmp as any).naturalHeight || bmp.height || 512;
-  mark(placeImage(app, bmp, w, h), 'image');
+  placeImage(app, bmp, w, h, 'image');
   if ('close' in bmp) bmp.close();
 }
 
@@ -186,7 +192,7 @@ async function placePdf(app: App, f: File) {
   const c = makeCanvas(Math.ceil(vp.width), Math.ceil(vp.height)), g = ctx2d(c);
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   await page.render({ canvasContext: g, viewport: vp } as any).promise;
-  mark(placeImage(app, c, c.width, c.height, 0.8), 'pdf');
+  placeImage(app, c, c.width, c.height, 0.8, 'pdf');
   c.width = c.height = 1;
   pdf.destroy();
 }
@@ -284,7 +290,7 @@ export function insertNote(app: App) {
     g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = rtl ? 'right' : 'left';
     const lines = wrapLines(g, text, S - pad * 2), lh = fs * 1.45;
     lines.slice(0, Math.floor((S - pad * 2) / lh)).forEach((s, i) => g.fillText(s, rtl ? o + S - pad : o + pad, o + pad + i * lh));
-    app_ = app; mark(placeImage(app, c, c.width, c.height, 0.45), 'note');
+    app_ = app; placeImage(app, c, c.width, c.height, 0.45, 'note');
   });
   setTimeout(() => ta.focus(), 30);
 }
@@ -336,7 +342,7 @@ export function insertTable(app: App) {
       g.direction = rt ? 'rtl' : 'ltr'; g.textAlign = rt ? 'right' : 'left';
       g.fillText(t, rt ? xs[ci] + widths[ci] - pad : xs[ci] + pad, ri * rh + rh / 2);
     }));
-    app_ = app; mark(placeImage(app, c, c.width, c.height, 0.8), 'table');
+    app_ = app; placeImage(app, c, c.width, c.height, 0.8, 'table');
   });
   setTimeout(() => (grid.rows[0].cells[0].firstChild as HTMLInputElement).focus(), 30);
 }
