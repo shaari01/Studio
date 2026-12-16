@@ -834,6 +834,11 @@ export class App {
       if (this.touches.size >= 2) {
         const pr = this.primary;
         // a finger landing while another works a handle or a shape is a modifier, not a gesture
+        // …unless both landed together on a picked piece: that is a two-finger tap (undo) or a pinch, not a modifier
+        if (pr && pr.mode === 'xform' && pr.type === 'touch' && !pr.moved && e.timeStamp - pr.t0 < 260) {
+          clearTimeout(pr.timer); this.xformGrab = null; this.primary = null;
+          this.startGesture(e.timeStamp); return;
+        }
         if (pr && (pr.mode === 'xform' || pr.mode === 'shape')) { markModifier(e.pointerId); return; }
         // a finger already resting still, and a new one on a handle or drawing a shape: the resting one is the modifier
         const wants = STUDIO && (this.shape || (this.float && this.hitXform(e.clientX, e.clientY)));

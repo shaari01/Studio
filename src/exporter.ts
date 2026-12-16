@@ -46,10 +46,20 @@ export async function makePdf(doc: Doc) {
   return new File([out as BlobPart], `art-${stamp()}.pdf`, { type: 'application/pdf' });
 }
 
+/** Can this device hand the file to other apps (phones and tablets)? */
+export const canShareFile = (file: File) => isTouchDevice() && !!(navigator as any).canShare?.({ files: [file] });
+/** Keep the file on the device: the Downloads folder, where the gallery and the files app see it. */
+export function saveToDevice(file: File) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 /** Returns 'done', or 'retry' when the browser needs a fresh tap to open the share sheet. */
-export async function deliver(file: File): Promise<'done' | 'retry'> {
+export async function deliver(file: File, share = true): Promise<'done' | 'retry'> {
   const nav = navigator as any;
-  if (isTouchDevice() && nav.canShare?.({ files: [file] })) {
+  if (share && isTouchDevice() && nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({ files: [file] });
       return 'done';
@@ -58,10 +68,6 @@ export async function deliver(file: File): Promise<'done' | 'retry'> {
       if (e?.name === 'NotAllowedError') return 'retry';
     }
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  saveToDevice(file);
   return 'done';
 }

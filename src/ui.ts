@@ -12,7 +12,10 @@ import { SHAPES, BASIC_SHAPES, ShapeKind, isLine } from './shapes';
 import { modifiers } from './mods';
 import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
 import { renderObj } from './free';
-import { makePng, makeJpg, makePsd, makePdf, deliver } from './exporter';
+import { makePng, makeJpg, makePsd, makePdf, deliver, saveToDevice, canShareFile } from './exporter';
+/** Save to the device: an arrow down into a tray. */
+const SHARE_SVG = '<svg viewBox="0 0 48 48"><defs><linearGradient id="svg-share" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cc8ff"/><stop offset="1" stop-color="#1d63c4"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#svg-share)"/><path d="M24 29V11M16 18l8-8 8 8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 27v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
+const SAVE_SVG = '<svg viewBox="0 0 48 48"><defs><linearGradient id="svg-save" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7be08a"/><stop offset="1" stop-color="#1f9a3c"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#svg-save)"/><path d="M24 11v17M16 21l8 8 8-8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 31v3a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -1278,21 +1281,23 @@ export class UI {
     const p = this.exp; p.id = 'export';
     this.scrim.id = 'scrim';
     onTap(this.scrim, () => this.closePanels());
-    const run = (b: HTMLButtonElement, make: () => Promise<File>, original: string) => async () => {
+    // on a phone the finished file is offered two ways: kept on the device, or sent to another app
+    const choice = el('div', 'expchoice');
+    const offer = (f: File) => {
+      const save = el('button', 'expbtn', `${SAVE_SVG}<span>حفظ في الجهاز</span>`);
+      const share = el('button', 'expbtn', `${SHARE_SVG}<span>مشاركة</span>`);
+      save.onclick = () => { saveToDevice(f); this.closePanels(); this.note('حُفظ في مجلد التنزيلات (Downloads)\nويظهر في معرض الصور: ' + f.name); };
+      share.onclick = async () => { await deliver(f); this.closePanels(); };
+      choice.replaceChildren(save, share);
+      p.classList.add('choose');
+    };
+    const run = (b: HTMLButtonElement, make: () => Promise<File>) => async () => {
       if (b.classList.contains('busy')) return;
       b.classList.add('busy');
       try {
         const f = await make();
-        const r = await deliver(f);
-        if (r === 'retry') {
-          // the share sheet needs a fresh tap after a long encode
-          b.innerHTML = I.iconShare();
-          b.classList.remove('busy');
-          const again = async () => { b.removeEventListener('click', again); await deliver(f); b.innerHTML = original; this.closePanels(); };
-          b.addEventListener('click', again);
-          return;
-        }
-        this.closePanels();
+        if (canShareFile(f)) offer(f);
+        else { saveToDevice(f); this.closePanels(); }
       } catch (e) { console.error(e); }
       b.classList.remove('busy');
     };
@@ -1301,10 +1306,10 @@ export class UI {
     const mp4Pic = I.pic('s-mp4'), pdfPic = I.pic('s-pdf'), psdPic = I.pic('s-psd'), jpgPic = I.pic('s-jpg');
     const mp4 = btn(mp4Pic), pdf = btn(pdfPic), psd = btn(psdPic), jpg = btn(jpgPic);
     onTap(mp4, () => { this.closePanels(); import('./recorder').then((r) => r.openRecorder(this.app)); });
-    onTap(pdf, run(pdf, () => makePdf(doc()), pdfPic));
-    onTap(psd, run(psd, () => makePsd(doc()), psdPic));
-    onTap(jpg, run(jpg, () => makeJpg(doc()), jpgPic), run(jpg, () => makePng(doc()), jpgPic));
-    p.append(mp4, pdf, psd, jpg);
+    onTap(pdf, run(pdf, () => makePdf(doc())));
+    onTap(psd, run(psd, () => makePsd(doc())));
+    onTap(jpg, run(jpg, () => makeJpg(doc())), run(jpg, () => makePng(doc())));
+    p.append(mp4, pdf, psd, jpg, choice);
     p.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(this.scrim, p);
   }
@@ -1312,6 +1317,7 @@ export class UI {
     this.app.commitFloat();
     this.closePanels();
     this.scrim.classList.add('open');
+    this.exp.classList.remove('choose');
     this.exp.classList.add('open');
   }
 }
