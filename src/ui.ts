@@ -932,7 +932,7 @@ export class UI {
         this.refreshLayers();
       });
       // from the left: watch only (−) / free (/), merge the chosen layers (×), bring in a file (↓), a new layer (+)
-      head.append(this.holdBtn, this.mergeBtn, this.insertBtn, this.plusBtn);
+      head.append(this.plusBtn, this.holdBtn, this.mergeBtn, this.insertBtn); // a new (shining) layer first, at the left
     } else {
       onTap(this.plusBtn, () => this.addLayer());
       head.append(this.plusBtn);
