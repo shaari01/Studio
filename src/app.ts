@@ -588,14 +588,24 @@ export class App {
     if (isLine(this.shape!)) {
       const [p, q] = lineEnds(S.a, S.b, S.shift, S.alt);
       const pts = linePoints(this.shape!, p, q, this.lineWidth());
-      g.beginPath(); pts.forEach((r, i) => (i ? g.lineTo(r.x, r.y) : g.moveTo(r.x, r.y)));
+      g.beginPath();
+      const rr = this.shape === 'zigzag' ? this.shapeRound() : 0;
+      if (rr > 0 && pts.length > 2) {
+        // smooth: each bend of the zigzag rounds off evenly
+        const seg = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) g.arcTo(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, rr * seg * 0.45);
+        g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+      } else pts.forEach((r, i) => (i ? g.lineTo(r.x, r.y) : g.moveTo(r.x, r.y)));
       if (pts.length === 2) g.lineTo(q.x + 0.01, q.y);
-    } else tracePath(g, this.shape!, shapeBox(this.shape!, S.a, S.b, S.shift, S.alt));
+    } else tracePath(g, this.shape!, shapeBox(this.shape!, S.a, S.b, S.shift, S.alt), this.shapeRound());
   }
+  /** The ruler's smooth ↔ rough: left of the middle the corners stay sharp, right of it they round off evenly. */
+  private shapeRound() { return Math.max(0, (this.tools.ruler.smooth - 0.5) * 2); }
   private paintShape(g: CanvasRenderingContext2D, S: { a: P; b: P; shift: boolean; alt: boolean }) {
     g.globalAlpha = this.tools.ruler.opacity;
     g.fillStyle = g.strokeStyle = rgbStr(this.color);
-    const P = isLine(this.shape!) ? null : shapePaths(this.shape!, shapeBox(this.shape!, S.a, S.b, S.shift, S.alt));
+    const P = isLine(this.shape!) ? null : shapePaths(this.shape!, shapeBox(this.shape!, S.a, S.b, S.shift, S.alt), this.shapeRound());
     if (P) {
       if (P.fill) g.fill(P.fill);
       if (P.stroke) { g.lineWidth = Math.max(1, P.lw); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(P.stroke); }
@@ -605,7 +615,7 @@ export class App {
     this.traceShape(g, S);
     if (isLine(this.shape!)) {
       const w = this.lineWidth();
-      g.lineCap = this.shape === 'dashed' ? 'butt' : 'round'; g.lineJoin = 'round'; g.lineWidth = w;
+      g.lineCap = this.shape === 'dashed' ? 'butt' : 'round'; g.lineJoin = this.tools.ruler.smooth < 0.5 ? 'miter' : 'round'; g.lineWidth = w;
       g.setLineDash(lineDash(this.shape!, w)); g.stroke(); g.setLineDash([]);
     } else g.fill();
     g.globalAlpha = 1;

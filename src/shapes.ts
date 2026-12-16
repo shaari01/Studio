@@ -101,9 +101,54 @@ function base(k: ShapeKind, d: Def) {
   return b;
 }
 /** The drawn shape fitted to the box: a part to fill, a part to stroke and its width. Null for polygons and lines. */
-export function shapePaths(k: ShapeKind, box: { x: number; y: number; w: number; h: number }) {
+/** The outlines of a straight-edged drawn shape (M, L, H, V, Z only), or null for one with curves. */
+const polyCache = new Map<string, P[][] | null>();
+function polyOf(d: string): P[][] | null {
+  if (polyCache.has(d)) return polyCache.get(d)!;
+  let out: P[][] | null = [];
+  const tok = d.match(/[A-Za-z]|-?\d*\.?\d+/g) ?? [];
+  let cmd = '', cur: P[] = [], x = 0, y = 0;
+  for (let i = 0; i < tok.length && out; ) {
+    const t = tok[i];
+    if (/[A-Za-z]/.test(t)) { cmd = t; i++; if (cmd === 'Z') { if (cur.length) out.push(cur); cur = []; } else if (!'MLHV'.includes(cmd)) out = null; continue; }
+    if (cmd === 'M' || cmd === 'L') { x = +tok[i]; y = +tok[i + 1]; i += 2; if (cmd === 'M' && cur.length) { out.push(cur); cur = []; } cur.push({ x, y }); if (cmd === 'M') cmd = 'L'; }
+    else if (cmd === 'H') { x = +tok[i++]; cur.push({ x, y }); }
+    else if (cmd === 'V') { y = +tok[i++]; cur.push({ x, y }); }
+    else i++;
+  }
+  if (out && cur.length) out.push(cur);
+  polyCache.set(d, out);
+  return out;
+}
+/** A closed outline with each corner rounded to r (smaller where the edges beside it are short). */
+export function roundedPoly(p: Path2D | CanvasRenderingContext2D, pts: P[], r: number) {
+  const n = pts.length;
+  if (n < 3 || r <= 0) { pts.forEach((q, i) => (i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y))); p.closePath(); return; }
+  const mid = (a: P, b: P) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const start = mid(pts[n - 1], pts[0]);
+  p.moveTo(start.x, start.y);
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
+    const la = Math.hypot(b.x - a.x, b.y - a.y), lc = Math.hypot(c.x - b.x, c.y - b.y);
+    // a corner takes at most what reaches half way along each edge beside it
+    const ang = Math.abs(Math.atan2((a.x - b.x) * (c.y - b.y) - (a.y - b.y) * (c.x - b.x), (a.x - b.x) * (c.x - b.x) + (a.y - b.y) * (c.y - b.y)));
+    const t = Math.tan(ang / 2) || 1e-6;
+    const rr = Math.min(r, (Math.min(la, lc) / 2) * t);
+    p.arcTo(b.x, b.y, c.x, c.y, Math.max(0, rr));
+  }
+  p.closePath();
+}
+
+export function shapePaths(k: ShapeKind, box: { x: number; y: number; w: number; h: number }, round = 0) {
   const d = DEFS[k];
   if (!d) return null;
+  // straight-edged shapes: their corners rounded as asked (smooth), or kept sharp (rough)
+  const polys = round > 0 && typeof d.fill === 'string' && !d.stroke ? polyOf(d.fill) : null;
+  if (polys) {
+    const sx0 = box.w / d.vb[0], sy0 = box.h / d.vb[1], q = new Path2D();
+    for (const poly of polys) roundedPoly(q, poly.map((v) => ({ x: box.x + v.x * sx0, y: box.y + v.y * sy0 })), round * 0.3 * Math.min(Math.abs(box.w), Math.abs(box.h)));
+    return { fill: q, stroke: undefined, lw: 0 };
+  }
   const b = base(k, d), sx = box.w / d.vb[0], sy = box.h / d.vb[1];
   const m = new DOMMatrix([sx, 0, 0, sy, box.x, box.y]);
   const fit = (p?: Path2D) => { if (!p) return undefined; const q = new Path2D(); q.addPath(p, m); return q; };
@@ -146,11 +191,11 @@ export function lineEnds(a: P, b: P, shift: boolean, alt: boolean): [P, P] {
 }
 
 /** Trace the shape into the current path of g, in whatever space g is in (the points are given in it). */
-export function tracePath(g: CanvasRenderingContext2D, k: ShapeKind, box: { x: number; y: number; w: number; h: number }) {
+export function tracePath(g: CanvasRenderingContext2D, k: ShapeKind, box: { x: number; y: number; w: number; h: number }, round = 0) {
   g.beginPath();
   if (k === 'circle') { g.ellipse(box.x + box.w / 2, box.y + box.h / 2, Math.max(0.1, box.w / 2), Math.max(0.1, box.h / 2), 0, 0, Math.PI * 2); return; }
-  outline(k).forEach((p, i) => { const x = box.x + p.x * box.w, y = box.y + p.y * box.h; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.closePath();
+  const pts = outline(k).map((p) => ({ x: box.x + p.x * box.w, y: box.y + p.y * box.h }));
+  roundedPoly(g, pts, round * 0.3 * Math.min(Math.abs(box.w), Math.abs(box.h)));
 }
 
 /** Points of a straight, zigzag or wavy line from p to q, for a stroke w wide. */

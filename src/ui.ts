@@ -562,7 +562,7 @@ export class UI {
     this.klist.style.display = t === 'knife' ? '' : 'none';
     this.penBox.style.display = t === 'pen' ? '' : 'none';
     this.shapeGrid.style.display = t === 'ruler' ? '' : 'none';
-    this.stabEl.style.display = t === 'ruler' ? 'none' : '';
+    this.stabEl.style.display = ''; // the ruler too: sharp corners ↔ evenly rounded ones
     if (lists) this.showList(STUDIO ? -1 : BRUSHES[this.app.set.brush]?.group ?? 0);
     if (t === 'knife') this.showKnives();
     if (t === 'pen') this.showPen();
@@ -657,19 +657,37 @@ export class UI {
     // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
     if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
-    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(220, this.brushes.clientWidth - 24 || 300), H = 76;
-    const pc = this.penPrev; pc.width = W * dpr; pc.height = H * dpr; pc.className = 'penprev';
+    const dpr = Math.min(2, devicePixelRatio || 1), H = 76;
+    const pc = this.penPrev; pc.className = 'penprev';
     box.append(pc);
+    // the sample is drawn at the size it is shown, so it is never stretched
+    const fitPrev = () => {
+      const W = Math.round(pc.clientWidth || Math.max(160, this.brushes.clientWidth - 24) || 240);
+      if (pc.width !== W * dpr || pc.height !== H * dpr) { pc.width = W * dpr; pc.height = H * dpr; }
+    };
+    // the sample stroke joins the organic and the geometric: a sharp angled tick, then one even arch
+    const sample = (t: number) => {
+      const A = { x: 0.01, y: 0.2 }, B = { x: 0.16, y: 0.94 }, C = { x: 0.31, y: 0.42 };
+      if (t < 0.18) { const u = t / 0.18; return { x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u }; }
+      if (t < 0.34) { const u = (t - 0.18) / 0.16; return { x: B.x + (C.x - B.x) * u, y: B.y + (C.y - B.y) * u }; }
+      const u = (t - 0.34) / 0.66, v = 1 - u;
+      const P1 = { x: 0.42, y: 0.1 }, P2 = { x: 0.74, y: -0.04 }, D = { x: 0.97, y: 0.9 };
+      return { x: v * v * v * C.x + 3 * v * v * u * P1.x + 3 * v * u * u * P2.x + u * u * u * D.x, y: v * v * v * C.y + 3 * v * v * u * P1.y + 3 * v * u * u * P2.y + u * u * u * D.y };
+    };
     const draw = () => {
+      fitPrev();
       const g = ctx2d(pc); g.clearRect(0, 0, pc.width, pc.height);
-      const size = H * dpr * 0.34;
+      const size = H * dpr * 0.24;
       const painter = new Painter({ brush: PEN_BRUSH, color: STUDIO ? app.color : { r: 245, g: 245, b: 247 }, size, flow: 1 }, g, null);
       const wk = new PenWalker(painter, { ...app.pen, size, isPen: false, docPerScreen: 1 });
-      for (let i = 0; i <= 90; i++) {
-        const t = i / 90, x = pc.width * (0.08 + 0.84 * t), y = pc.height * (0.5 + 0.3 * Math.sin(t * Math.PI * 2.2));
-        wk.feed({ x, y, p: 1, tilt: 0, az: 0 });
+      // room all round for the nib at its broadest
+      const pad = size * 0.75, ww = pc.width - pad * 2, hh = pc.height - pad * 2;
+      for (let i = 0; i <= 140; i++) {
+        const q = sample(i / 140);
+        wk.feed({ x: pad + ww * q.x, y: pad + hh * (q.y + 0.04) / 0.98, p: 1, tilt: 0, az: 0 });
       }
     };
+    requestAnimationFrame(draw);
     draw();
     if (app.pen.preset === 1 && !STUDIO) return;
     // angle dial and tilt slider, each with a small picture of the nib
@@ -932,7 +950,7 @@ export class UI {
         this.refreshLayers();
       });
       // from the left: watch only (−) / free (/), merge the chosen layers (×), bring in a file (↓), a new layer (+)
-      head.append(this.plusBtn, this.holdBtn, this.mergeBtn, this.insertBtn); // a new (shining) layer first, at the left
+      head.append(this.holdBtn, this.mergeBtn, this.insertBtn, this.plusBtn); // a new (shining) layer nearest the hand, at the right
     } else {
       onTap(this.plusBtn, () => this.addLayer());
       head.append(this.plusBtn);
