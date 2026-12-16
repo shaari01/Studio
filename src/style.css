@@ -528,3 +528,14 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .expbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 6px;
   color: #f2f2f4; font: 600 14px/1.2 system-ui, sans-serif; cursor: pointer; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .expbtn svg { width: 60px; height: 60px; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+/* every panel and bar of Studio lies on nothing: no glass, no dark plate behind any icon */
+.studio .panel { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.recbar { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.recbar .rb, .recbar .rb.on, .recbar .rb.rec.live, .recbar .rb.save.on, .recbar .rb.sure { background: none; }
+.recbar .rb svg { filter: drop-shadow(0 0 1.5px rgba(0,0,0,.9)) drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
+.recbar .rb .pic { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+.recbar .rb.on svg, .recbar .rb.save.on .pic { filter: drop-shadow(0 0 4px rgba(255,200,90,.95)) drop-shadow(0 0 8px rgba(255,180,60,.6)); }
+.recbar .rb.sure svg { filter: drop-shadow(0 0 5px rgba(255,59,48,.95)); }
+.recbar .rtime { color: #f2f2f4; text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.8); }
+#export .ib .pic { filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+.studio #scrim { background: none; }

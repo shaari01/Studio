@@ -13,9 +13,6 @@ import { modifiers } from './mods';
 import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
 import { renderObj } from './free';
 import { makePng, makeJpg, makePsd, makePdf, deliver, saveToDevice, canShareFile } from './exporter';
-/** Save to the device: an arrow down into a tray. */
-const SHARE_SVG = '<svg viewBox="0 0 48 48"><defs><linearGradient id="svg-share" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cc8ff"/><stop offset="1" stop-color="#1d63c4"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#svg-share)"/><path d="M24 29V11M16 18l8-8 8 8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 27v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
-const SAVE_SVG = '<svg viewBox="0 0 48 48"><defs><linearGradient id="svg-save" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7be08a"/><stop offset="1" stop-color="#1f9a3c"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#svg-save)"/><path d="M24 11v17M16 21l8 8 8-8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 31v3a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -308,12 +305,6 @@ export class UI {
     b.classList.add('show');
     addEventListener('beforeinstallprompt', (e: Event) => { e.preventDefault(); deferred = e; });
     addEventListener('appinstalled', () => { deferred = null; b.classList.remove('show'); });
-    const tip = el('div', 'itip');
-    const samsung = /SamsungBrowser/i.test(navigator.userAgent);
-    tip.innerHTML = samsung
-      ? 'لتثبيت التطبيق: اضغط قائمة المتصفح <b>☰</b> في الأسفل، ثم <b>إضافة الصفحة إلى</b> ← <b>الشاشة الرئيسية</b>.'
-      : 'لتثبيت التطبيق: اضغط قائمة المتصفح <b>⋮</b> في الأعلى، ثم <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.';
-    onTap(tip, () => tip.classList.remove('show'));
     onTap(b, async () => {
       if (deferred) {
         deferred.prompt();
@@ -321,10 +312,10 @@ export class UI {
         deferred = null;
         return;
       }
-      tip.classList.toggle('show');
-      setTimeout(() => tip.classList.remove('show'), 9000);
+      // no prompt from the browser yet: the button only nods (no words anywhere in the app)
+      b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
     });
-    this.root.append(b, tip);
+    this.root.append(b);
   }
   refreshTools() {
     const app = this.app, inHand = !app.idle && !app.shape;
@@ -370,9 +361,9 @@ export class UI {
     onTap(n, () => n.remove());
     this.root.append(n); setTimeout(() => n.remove(), 4500);
   }
-  toast(kind: 'undo' | 'redo' | 'lock' | 'eye') {
+  toast(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') {
     const t = this.toastEl;
-    t.innerHTML = kind === 'undo' ? I.iconArrow(false) : kind === 'redo' ? I.iconArrow(true) : kind === 'lock' ? I.iconLock(true) : I.iconEye(false);
+    t.innerHTML = kind === 's-save' ? I.pic('s-save') : kind === 'undo' ? I.iconArrow(false) : kind === 'redo' ? I.iconArrow(true) : kind === 'lock' ? I.iconLock(true) : I.iconEye(false);
     t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
   }
   loupe(o: { x: number; y: number; now: RGB; old: RGB } | null) {
@@ -1284,9 +1275,8 @@ export class UI {
     // on a phone the finished file is offered two ways: kept on the device, or sent to another app
     const choice = el('div', 'expchoice');
     const offer = (f: File) => {
-      const save = el('button', 'expbtn', `${SAVE_SVG}<span>حفظ في الجهاز</span>`);
-      const share = el('button', 'expbtn', `${SHARE_SVG}<span>مشاركة</span>`);
-      save.onclick = () => { saveToDevice(f); this.closePanels(); this.note('حُفظ في مجلد التنزيلات (Downloads)\nويظهر في معرض الصور: ' + f.name); };
+      const save = btn(I.pic('s-save')), share = btn(I.pic('s-share'));
+      save.onclick = () => { saveToDevice(f); this.closePanels(); this.app.flashIcon('s-save'); };
       share.onclick = async () => { await deliver(f); this.closePanels(); };
       choice.replaceChildren(save, share);
       p.classList.add('choose');

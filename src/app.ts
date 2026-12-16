@@ -329,7 +329,7 @@ export class App {
   }
 
   // ---------------------------------------------------------------- feedback
-  flashIcon(kind: 'undo' | 'redo' | 'lock' | 'eye') { this.ui.toast(kind); }
+  flashIcon(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') { this.ui.toast(kind); }
 
   undo() { if (this.ui.layersHeld()) { this.flashIcon('lock'); return; } this.commitFloat(); if (this.history.undo()) { this.flashIcon('undo'); this.afterHistory(); } }
   redo() { if (this.ui.layersHeld()) { this.flashIcon('lock'); return; } this.commitFloat(); if (this.history.redo()) { this.flashIcon('redo'); this.afterHistory(); } }

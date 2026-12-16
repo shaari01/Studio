@@ -16,8 +16,8 @@ const IC = {
   cam: svg('<circle cx="24" cy="18" r="8" fill="none" stroke="#f2f2f4" stroke-width="3.5"/><path d="M9 39 c2-9 9-12 15-12 s13 3 15 12" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round"/>'),
   pen: svg('<path d="M12 36 l3-10 L31 10 l7 7 L22 33 Z" fill="none" stroke="#f2f2f4" stroke-width="3.2" stroke-linejoin="round"/><path d="M27 14 l7 7" stroke="#f2f2f4" stroke-width="3.2"/><path d="M10 40 h14" stroke="#ff9f0a" stroke-width="3.5" stroke-linecap="round"/>'),
   close: svg('<path d="M15 15 L33 33 M33 15 L15 33" stroke="#f2f2f4" stroke-width="4" stroke-linecap="round"/>'),
-  share: svg('<path d="M24 8 v22 M15 16 l9-9 9 9" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 24 v13 a3 3 0 0 0 3 3 h18 a3 3 0 0 0 3-3 v-13" fill="none" stroke="#f2f2f4" stroke-width="3.5" stroke-linecap="round"/>'),
-  save: `<img class="pic" src="ui/s-mp4.webp" alt="" draggable="false">`,
+  share: `<img class="pic" src="ui/s-share.webp" alt="" draggable="false">`,
+  save: `<img class="pic" src="ui/s-save.webp" alt="" draggable="false">`,
 };
 
 function pickType() {
