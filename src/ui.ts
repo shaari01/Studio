@@ -819,7 +819,15 @@ export class UI {
     this.wheel.addEventListener('pointerup', () => { mode = null; this.app.useColor(this.app.color, true); });
   }
   private drawWheel() {
-    const dpr = Math.min(3, devicePixelRatio || 1), S = 236 * dpr;
+    // Studio: the wheel spans from the cup's left edge to the right of the screen
+    let W = 236;
+    if (STUDIO && this.cup) {
+      const right = this.colors.getBoundingClientRect().right || innerWidth - 8;
+      W = Math.round(Math.max(150, Math.min(240, right - this.cup.getBoundingClientRect().left)));
+      this.colors.style.width = W + 'px';
+      this.wheel.style.width = this.wheel.style.height = W + 'px';
+    }
+    const dpr = Math.min(3, devicePixelRatio || 1), S = Math.round(W * dpr);
     const c = this.wheel;
     if (c.width !== S) { c.width = c.height = S; }
     const g = ctx2d(c), R = S / 2, rin = R * 0.8;

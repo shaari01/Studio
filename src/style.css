@@ -519,3 +519,5 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .shapegrid.stampgrid { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; gap: 0; }
 .studio .shapegrid.stampgrid .ib { --btn: 100%; --ico: 78%; pointer-events: none; touch-action: pan-y; }
 .studio .shapegrid.stampgrid .ib.on img.pic { transform: scale(1.06); }
+/* the recent colours shrink with the narrower wheel */
+.studio #colors .swrow.recent .sw { flex: 1 1 0; max-width: 22px; height: auto; aspect-ratio: 1; }
