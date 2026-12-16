@@ -28,7 +28,7 @@ export async function makePsd(doc: Doc) {
   const bg = makeCanvas(doc.w, doc.h), g = ctx2d(bg);
   g.fillStyle = doc.bgColor; g.fillRect(0, 0, doc.w, doc.h);
   const children: any[] = [{ name: 'Background', canvas: bg, hidden: !doc.bgVisible, top: 0, left: 0 }];
-  doc.layers.forEach((l, i) => children.push({ name: `Layer ${i + 1}`, canvas: l.canvas, hidden: !l.visible, opacity: l.opacity, transparencyProtected: l.locked, top: 0, left: 0 }));
+  doc.layers.forEach((l, i) => children.push({ name: l.name || `Layer ${i + 1}`, canvas: l.canvas, hidden: !l.visible, opacity: l.opacity, transparencyProtected: l.locked, top: 0, left: 0 }));
   const buf = writePsd({ width: doc.w, height: doc.h, children, canvas: flatten(doc) } as any, { generateThumbnail: false });
   return new File([buf], `art-${stamp()}.psd`, { type: 'image/vnd.adobe.photoshop' });
 }

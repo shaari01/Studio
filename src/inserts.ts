@@ -112,7 +112,7 @@ async function placeFile(app: App, f: File) {
     console.warn('file not placed', e);
     // the reason in a word, so a failure on a phone can be told apart (memory, an unknown kind of file…)
     const why = String(e?.message || e?.name || '').slice(0, 60);
-    app.ui.note('تعذّر فتح هذا الملف: ' + (f.name || '') + (why ? '\n(' + why + ')' : ''));
+    app.ui.note((f.name || '') + ' ' + why);
   }
 }
 async function placeFileInner(app: App, f: File) {
@@ -121,8 +121,10 @@ async function placeFileInner(app: App, f: File) {
   if (f.type.startsWith('video/')) return placeMedia(app, 'video', f);
   if (f.type.startsWith('audio/')) return placeMedia(app, 'audio', f);
   if (f.type === 'application/pdf' || name.endsWith('.pdf')) return placePdf(app, f);
-  if (name.endsWith('.psd') || f.type === 'image/vnd.adobe.photoshop') {
+  if (name.endsWith('.psd') || f.type === 'image/vnd.adobe.photoshop' || await isPsd(f)) {
+    if (await openPsdLayers(app, f)) return;
     const c = await readPsd(f);
+    if (!c) throw new Error('psd');
     if (c) { placeImage(app, c, c.width, c.height, 'image'); c.width = c.height = 1; }
     return;
   }
@@ -147,6 +149,69 @@ async function placeFileInner(app: App, f: File) {
   const w = bmp.width, h = bmp.height;
   placeImage(app, bmp, w, h, 'image');
   if ('close' in bmp) bmp.close(); else if (bmp instanceof HTMLCanvasElement) bmp.width = bmp.height = 1;
+}
+
+const isPsd = async (f: Blob) => { try { return new DataView(await f.slice(0, 4).arrayBuffer()).getUint32(0) === 0x38425053; } catch { return false; } };
+
+/**
+ * A layered PSD (one saved from here, or from Photoshop and the like) comes back as layers: each on its own,
+ * with its name, opacity, visibility and lock, placed above the layer in hand. A canvas of another size is fitted
+ * in, centred. A plain one-colour Background becomes the paper colour. Undone in one step.
+ */
+async function openPsdLayers(app: App, f: File): Promise<boolean> {
+  const { readPsd: agRead } = await import('ag-psd');
+  let psd: any;
+  try { psd = agRead(await f.arrayBuffer(), { skipThumbnail: true, skipCompositeImageData: true } as any); } catch (e) { console.warn(e); return false; }
+  const flat: any[] = [];
+  const walk = (list: any[] | undefined, hidden: boolean) => {
+    for (const c of list ?? []) {
+      if (c.children) walk(c.children, hidden || !!c.hidden);
+      else if (c.canvas && c.canvas.width && c.canvas.height) flat.push({ c, hidden: hidden || !!c.hidden });
+    }
+  };
+  walk(psd.children, false);
+  if (!flat.length) return false;
+  const doc = app.doc;
+  app.commitFloat();
+  // a one-colour Background (as this app writes it) is the paper, not a layer
+  const first = flat[0].c;
+  let bg: { color: string; visible: boolean } | null = null;
+  if (/^background$/i.test(first.name || '') && first.canvas.width === psd.width && first.canvas.height === psd.height) {
+    const g = ctx2d(first.canvas), W = psd.width, H = psd.height;
+    const px = [[1, 1], [W - 2, 1], [W >> 1, H >> 1], [1, H - 2], [W - 2, H - 2]].map(([x, y]) => g.getImageData(x, y, 1, 1).data);
+    if (px.every((d) => d[0] === px[0][0] && d[1] === px[0][1] && d[2] === px[0][2] && d[3] === 255)) {
+      bg = { color: '#' + [px[0][0], px[0][1], px[0][2]].map((v) => v.toString(16).padStart(2, '0')).join(''), visible: !flat[0].hidden };
+      flat.shift();
+    }
+  }
+  const k = Math.min(doc.w / psd.width, doc.h / psd.height), ox = (doc.w - psd.width * k) / 2, oy = (doc.h - psd.height * k) / 2;
+  const added: Layer[] = [];
+  let at = doc.active + 1;
+  for (const { c, hidden } of flat) {
+    const l = doc.newLayer(at);
+    if (!l) break; // the device has no room for more layers
+    at++;
+    l.ctx.imageSmoothingQuality = 'high';
+    l.ctx.drawImage(c.canvas, ox + (c.left ?? 0) * k, oy + (c.top ?? 0) * k, c.canvas.width * k, c.canvas.height * k);
+    l.opacity = c.opacity ?? 1; l.visible = !hidden; l.locked = !!c.transparencyProtected;
+    if (c.name && !/^(Layer|Background) ?\d*$/i.test(c.name)) l.name = c.name;
+    l.touch();
+    c.canvas.width = c.canvas.height = 1;
+    added.push(l);
+  }
+  const bg0 = { color: doc.bgColor, visible: doc.bgVisible };
+  if (bg) { doc.bgColor = bg.color; doc.bgVisible = bg.visible; }
+  if (!added.length && !bg) return false;
+  const idx = added.map((l) => doc.indexOf(l));
+  app.history.push({
+    bytes: added.length * doc.w * doc.h * 4,
+    undo: () => { for (const l of added) { const i = doc.indexOf(l); if (i >= 0) doc.layers.splice(i, 1); } doc.active = Math.min(doc.active, doc.layers.length - 1); if (bg) { doc.bgColor = bg0.color; doc.bgVisible = bg0.visible; } doc.emit('layers'); doc.emit('pixels'); },
+    redo: () => { added.forEach((l, j) => doc.layers.splice(idx[j], 0, l)); if (bg) { doc.bgColor = bg.color; doc.bgVisible = bg.visible; } doc.emit('layers'); doc.emit('pixels'); },
+  });
+  if (added.length) doc.active = doc.indexOf(added[added.length - 1]);
+  doc.emit('layers'); doc.emit('pixels');
+  app.ui.refreshLayers(); app.requestRender();
+  return true;
 }
 
 /** The flattened picture Photoshop keeps at the end of a PSD (8-bit RGB or grey, raw or RLE). */
@@ -192,6 +257,8 @@ async function readPsd(f: Blob): Promise<HTMLCanvasElement | null> {
 }
 
 /** Photos and videos from the device's own photo picker. */
+/** A layered file (PSD) from the device's files, opened back as layers. */
+export async function insertPsd(app: App) { const f = await pick('.psd,image/vnd.adobe.photoshop,image/x-photoshop,application/x-photoshop,application/photoshop,application/octet-stream'); if (f) await placeFile(app, f); }
 export async function insertPhoto(app: App) { const f = await pick('image/*,video/*,.psd,.svg'); if (f) await placeFile(app, f); }
 export async function insertCamera(app: App) { const f = await pick('image/*', 'environment'); if (f) await placeFile(app, f); }
 export async function insertVideo(app: App) { const f = await pick('video/*'); if (f) await placeFile(app, f); }
@@ -219,7 +286,7 @@ async function placePdf(app: App, f: File) {
 
 async function placeMedia(app: App, kind: MediaKind, f: Blob): Promise<boolean> {
   let m: Media;
-  try { m = await createMedia(kind, f); } catch { if (kind !== 'anim') app.ui.note('تعذّر تشغيل هذا الملف.'); return false; }
+  try { m = await createMedia(kind, f); } catch { if (kind !== 'anim') app.ui.note('media'); return false; }
   const { x, y, k } = viewSpot(app);
   if (kind !== 'audio') {
     const s = Math.min(1, (app.vw * 0.75 * k) / m.w, (app.vh * 0.6 * k) / m.h, (app.doc.w * 0.98) / m.w, (app.doc.h * 0.98) / m.h);

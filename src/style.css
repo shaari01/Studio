@@ -539,3 +539,14 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .recbar .rtime { color: #f2f2f4; text-shadow: 0 0 2px #000, 0 1px 3px rgba(0,0,0,.8); }
 #export .ib .pic { filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
 .studio #scrim { background: none; }
+/* a file that would not open: one sad face, no words */
+.sadface { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 84px; line-height: 1; z-index: 90;
+  pointer-events: auto; filter: drop-shadow(0 4px 8px rgba(0,0,0,.35)); animation: sadin 2.2s ease forwards; }
+@keyframes sadin { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* the row's own tools (copy, show, lock, delete) lie on nothing */
+.studio .lmenu { background: none; box-shadow: none; }
+/* the five tall pictures above the layers stand the same height */
+.studio #layers .head .ib { --btn: 44px; --ico: 42px; width: 34px; }
+.studio #layers .head .ib img.pic { width: 100%; height: var(--ico); object-fit: contain; }
+#export.choose .expchoice { gap: 34px; align-items: flex-end; }
+#export.choose .expchoice .ib { --btn: 96px; --ico: 92px; }

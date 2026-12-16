@@ -356,10 +356,12 @@ export class UI {
 
   // ---------------------------------------------------------------- feedback
   /** A short written message in the middle of the screen. */
-  note(text: string) {
-    const n = el('div', 'itip show note'); n.textContent = text;
+  /** Something could not be done (a file that will not open): a sad face, no words. The reason goes to the console. */
+  note(why = '') {
+    if (why) console.warn(why);
+    const n = el('div', 'sadface'); n.textContent = '😔';
     onTap(n, () => n.remove());
-    this.root.append(n); setTimeout(() => n.remove(), 4500);
+    this.root.append(n); setTimeout(() => n.remove(), 2200);
   }
   toast(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') {
     const t = this.toastEl;
@@ -981,10 +983,11 @@ export class UI {
       };
       // a picture from the device or straight from the camera: one icon, two choices
       const photo = el('div', 'subpick');
-      const gal = btn(I.pic('image')), cam = btn(I.pic('camera'));
+      const gal = btn(I.pic('image')), cam = btn(I.pic('camera')), lay = btn(I.pic('s-psd'));
       onTap(gal, go((x, a) => x.insertPhoto(a)));
       onTap(cam, go((x, a) => x.insertCamera(a)));
-      photo.append(gal, cam);
+      onTap(lay, go((x, a) => x.insertPsd(a)));
+      photo.append(gal, cam, lay);
       // read from the right: new layer, text, note, table / PDF, picture, video, sound
       const items: [string, () => void][] = [
         [I.pic('blank'), () => { m.classList.remove('open'); this.addLayer(); }],
