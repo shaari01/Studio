@@ -55,30 +55,76 @@ export async function isAnimated(f: Blob) {
   return false;
 }
 
-async function decodeFrames(m: Media) {
+/** Keep big or long moving pictures smaller, so an older phone does not run out of memory. */
+const frameScale = (W: number, H: number, n: number) => Math.min(1, 1024 / Math.max(W, H), Math.sqrt(160e6 / (W * H * 4 * Math.max(1, n))));
+
+/** The browser's own decoder: every frame, already composed. The whole file is handed over at once, so the
+ *  frame count is the real one (read from a stream it is only what has arrived so far: two frames of thirty-five). */
+async function decodeNative(m: Media): Promise<boolean> {
   const ID = (window as any).ImageDecoder;
-  if (ID) {
-    try {
-      const dec = new ID({ data: m.blob.stream(), type: m.blob.type || 'image/gif' });
-      await dec.tracks.ready;
-      const n = Math.min(400, dec.tracks.selectedTrack?.frameCount ?? 1);
-      const frames: ImageBitmap[] = [], durs: number[] = [];
-      let k = 1;
-      for (let i = 0; i < n; i++) {
-        const { image } = await dec.decode({ frameIndex: i });
-        if (i === 0) {
-          // big or long moving pictures are kept smaller, so an older phone does not run out of memory
-          const W = image.displayWidth || image.codedWidth, H = image.displayHeight || image.codedHeight;
-          k = Math.min(1, 1024 / Math.max(W, H), Math.sqrt(160e6 / (W * H * 4 * n)));
-        }
-        frames.push(k < 1 ? await createImageBitmap(image, { resizeWidth: Math.max(1, Math.round((image.displayWidth || image.codedWidth) * k)), resizeHeight: Math.max(1, Math.round((image.displayHeight || image.codedHeight) * k)), resizeQuality: 'high' }) : await createImageBitmap(image));
-        durs.push(Math.max(20, (image.duration ?? 100000) / 1000));
-        image.close();
-      }
-      dec.close?.();
-      if (frames.length) { m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = frames[0].width / k; m.h = frames[0].height / k; return; }
-    } catch { /* fall back to the first frame */ }
+  if (!ID) return false;
+  const type = m.blob.type || sniffType(new Uint8Array(await m.blob.slice(0, 16).arrayBuffer()));
+  if (ID.isTypeSupported && !(await ID.isTypeSupported(type))) return false;
+  const dec = new ID({ data: await m.blob.arrayBuffer(), type });
+  try {
+    await dec.tracks.ready;
+    await dec.completed?.catch(() => undefined);
+    const n = Math.min(400, dec.tracks.selectedTrack?.frameCount ?? 1);
+    const frames: ImageBitmap[] = [], durs: number[] = [];
+    let k = 1, W = 0, H = 0;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i, completeFramesOnly: true });
+      if (i === 0) { W = image.displayWidth || image.codedWidth; H = image.displayHeight || image.codedHeight; k = frameScale(W, H, n); }
+      frames.push(k < 1 ? await createImageBitmap(image, { resizeWidth: Math.max(1, Math.round(W * k)), resizeHeight: Math.max(1, Math.round(H * k)), resizeQuality: 'high' }) : await createImageBitmap(image));
+      durs.push(gifDelay((image.duration ?? 100000) / 1000));
+      image.close();
+    }
+    if (!frames.length) return false;
+    m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = W; m.h = H;
+    return true;
+  } catch { return false; } finally { dec.close?.(); }
+}
+
+/** GIFs where the browser has no decoder of its own (or it stops early): frames composed here, with each frame's disposal. */
+async function decodeGif(m: Media): Promise<boolean> {
+  const { parseGIF, decompressFrames } = await import('gifuct-js');
+  const gif = parseGIF(await m.blob.arrayBuffer());
+  const raw = decompressFrames(gif, true).slice(0, 400);
+  if (!raw.length) return false;
+  const W = gif.lsd.width, H = gif.lsd.height, k = frameScale(W, H, raw.length);
+  const full = document.createElement('canvas'); full.width = W; full.height = H;
+  const g = full.getContext('2d', { willReadFrequently: true })!;
+  const patch = document.createElement('canvas'), pg = patch.getContext('2d')!;
+  const frames: ImageBitmap[] = [], durs: number[] = [];
+  let restore: ImageData | null = null;
+  for (const f of raw) {
+    const { left, top, width, height } = f.dims;
+    if (f.disposalType === 3) restore = g.getImageData(0, 0, W, H);
+    patch.width = width; patch.height = height;
+    pg.putImageData(new ImageData(new Uint8ClampedArray(f.patch), width, height), 0, 0);
+    g.drawImage(patch, left, top);
+    frames.push(await createImageBitmap(full, k < 1 ? { resizeWidth: Math.max(1, Math.round(W * k)), resizeHeight: Math.max(1, Math.round(H * k)), resizeQuality: 'high' } : {}));
+    durs.push(gifDelay(f.delay));
+    if (f.disposalType === 2) g.clearRect(left, top, width, height);
+    else if (f.disposalType === 3 && restore) g.putImageData(restore, 0, 0);
   }
+  m.frames = frames; m.durs = durs; m.total = durs.reduce((a, c) => a + c, 0); m.w = W; m.h = H;
+  return true;
+}
+
+/** Browsers play a GIF delay of 0 or 10 ms as 100 ms; so does this. */
+const gifDelay = (ms: number) => (ms <= 10 ? 100 : Math.max(20, ms));
+const sniffType = (b: Uint8Array) => (b[0] === 0x47 && b[1] === 0x49 ? 'image/gif' : b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : 'image/gif');
+
+async function decodeFrames(m: Media) {
+  const head = new Uint8Array(await m.blob.slice(0, 4).arrayBuffer());
+  const isGif = head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46;
+  if (await decodeNative(m).catch(() => false)) {
+    // a decoder that found a single frame in a GIF that moves has stopped early: the GIF reader below finds them all
+    if (!(isGif && m.frames!.length < 2)) return;
+    m.frames!.forEach((f) => f.close());
+  }
+  if (isGif && (await decodeGif(m).catch(() => false))) return;
   const bmp = await createImageBitmap(m.blob);
   m.frames = [bmp]; m.durs = [1000]; m.total = 1000; m.w = bmp.width; m.h = bmp.height;
 }

@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "ag-psd": "^34.2.5",
+    "gifuct-js": "^2.1.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38"
   },
