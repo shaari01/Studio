@@ -118,12 +118,13 @@
   const say = async (m) => console.log(m, '::', await layerState(), 'frames', n);
   // a still finger held while the other hand works: 👉 from the left, its word under it
   // the left hand's thumb (Shift), or its thumb and forefinger (Shift + Alt), resting high on the screen
-  const REST1 = [[104, 50, 5]], REST2 = [[60, 28, 5], [95, 86, 6]];
-  const TAG1 = { t: 'Shift', s: 'نقر مطوّل على الشاشة', x: 70, y: 98 }, TAG2 = { t: 'Shift + Alt', s: 'نقر مطوّل بإصبعين', x: 78, y: 128 };
-  const restHand = (rest) => (rest.length === 1 ? { k: 5, x: rest[0][0], y: rest[0][1] } : { k: 6, x: rest[0][0], y: rest[0][1], q: [rest[1][0], rest[1][1]] });
+  // a still finger (Shift) or two (Shift + Alt) 👉 from the left, high on the screen, the word under it
+  const REST1 = [[118, 40, 5]], REST2 = [[118, 30, 5], [118, 52, 6]];
+  const TAG1 = { t: 'Shift', s: 'نقر مطوّل على الشاشة', x: 70, y: 76 }, TAG2 = { t: 'Shift + Alt', s: 'نقر مطوّل بإصبعين', x: 70, y: 76 };
+  const restHand = (rest, k = rest.length) => ({ k, x: rest[0][0], y: rest.reduce((s, r) => s + r[1], 0) / rest.length, up: false, flip: false });
   async function shape2(from, to, rest, tag, restK = 1) {
     const hs = [{ k: 1, x: from[0], y: from[1], up: true }];
-    if (rest.length) hs.push(restHand(rest));
+    if (rest.length) hs.push(restHand(rest, restK));
     await handIn(hs, null, tag ? [tag] : []); await F(14);
     if (rest.length) { st.hands[1].press = true; await TI('touchStart', rest); await wait(300); }
     const H = st.hands[0]; H.press = true;
@@ -175,7 +176,7 @@
 
   // ---------------------------------------------------------------- intro
   st.card = `<div class="vocard"><img src="${ICON}" style="width:180px;height:auto;border-radius:40px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))"><h1 style="margin-top:22px">ستوديو</h1></div>`;
-  await tween(14, (e) => { st.cardOp = e; }); await F(45); await tween(12, (e) => { st.cardOp = 1 - e; }); st.card = ''; await F(10);
+  st.cardOp = 1; await F(55); await tween(12, (e) => { st.cardOp = 1 - e; }); st.card = ''; await F(10);
   await app(() => { window.__app.doc.layers[0].__tag = 'base'; });
 
   // ---------------------------------------------------------------- 1 · the layers; the work area is set from the background
@@ -195,11 +196,11 @@
     console.log('doc', JSON.stringify(rr));
     // two fingers of the other hand: the work area smaller, then to its place
     const c0 = [(rr.r[0].x + rr.r[2].x) / 2, (rr.r[0].y + rr.r[2].y) / 2], S0 = rr.r[1].x - rr.r[0].x;
-    const c1 = [180, 304], k = 340 / S0, L = Math.hypot(117, 193), u = [117 / L, 193 / L], d0 = 92;
+    const c1 = [180, 304], k = 340 / S0, L = Math.hypot(117, 193), u = [-117 / L, 193 / L], d0 = 92;
     const at = (e) => { const d = d0 * (1 + (k - 1) * e - 0.32 * Math.sin(Math.PI * e)), m = [c0[0] + (c1[0] - c0[0]) * e, c0[1] + (c1[1] - c0[1]) * e];
       return [[m[0] - u[0] * d / 2, m[1] - u[1] * d / 2, 0], [m[0] + u[0] * d / 2, m[1] + u[1] * d / 2, 1]]; };
     let p = at(0);
-    await handIn([{ k: 6, x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }], W({ t: 'تحجيم', s: 'بإصبعين', cx: 180, y: 520 }));
+    await handIn([{ k: 7, x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }], W({ t: 'تحجيم', s: 'بإصبعين', cx: 180, y: 520 }));
     await F(10); st.hands[0].press = true;
     await TI('touchStart', p);
     for (let i = 1; i <= 40; i++) { p = at(ease(i / 40)); await TI('touchMove', p); Object.assign(st.hands[0], { x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }); await snap(); }
@@ -261,9 +262,41 @@
   await knob('#brushes .stab .knob', 44, 0, N);
   await quiet(); await F(4);
   console.log('pen', JSON.stringify(await app(() => { const a = window.__app; return [a.set.size, a.pen]; })));
-  // ھ: from its head down the outer arc, round the bottom, up into the little loop inside, out to the tail
-  const HEH = [[160, 120], [205, 145], [245, 180], [266, 220], [255, 255], [222, 272], [185, 274], [160, 262], [155, 232], [170, 205], [195, 200], [208, 222], [195, 246], [168, 258], [140, 268], [115, 264], [100, 246]];
-  await line(curvePts(HEH.map(([x, y]) => [180 + (x - 188) * 1.25, 300 + (y - 196) * 1.25]), 70), N);
+  await knob('.knob2.ball', 0, -14, N);
+  console.log('pen', JSON.stringify(await app(() => { const a = window.__app; return [a.set.size, a.pen]; })));
+  // خط, the user's own letters, appearing behind the finger in the order a pen writes them
+  {
+    const KP = JSON.parse(fs.readFileSync(path.join(V, 'media2', 'khatt-path.json'), 'utf8'));
+    const img = 'data:image/png;base64,' + b64('media2/khatt.png'), tmap = 'data:image/png;base64,' + b64('media2/khatt-t.png');
+    const SW = 270, SC = SW / 742, CX = 180, CY = 300, ICX = 461, ICY = 252; // the word's ink spans x 90..832, y 40..465
+    const toS = (p) => [CX + (p[0] - ICX) * SC, CY + (p[1] - ICY) * SC];
+    await app(async ({ img, tmap, box }) => {
+      const a = window.__app, L = a.doc.layers[a.doc.active];
+      const ld = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = s; });
+      const [I, T] = await Promise.all([ld(img), ld(tmap)]);
+      const p0 = a.view.toDoc(box.x0, box.y0), p1 = a.view.toDoc(box.x1, box.y1);
+      const x0 = Math.round(p0.x), y0 = Math.round(p0.y), w = Math.round(p1.x - p0.x), h = Math.round(p1.y - p0.y);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+      g.drawImage(I, 0, 0, w, h); const src = g.getImageData(0, 0, w, h);
+      g.clearRect(0, 0, w, h); g.imageSmoothingEnabled = false; g.drawImage(T, 0, 0, w, h); const tm = g.getImageData(0, 0, w, h).data;
+      const t = new Float32Array(w * h); for (let i = 0; i < w * h; i++) t[i] = (tm[i * 4] * 256 + tm[i * 4 + 1]) / 65000;
+      window.__khatt = (T0) => {
+        const out = new ImageData(w, h), d = out.data, s = src.data;
+        for (let i = 0; i < w * h; i++) if (t[i] <= T0) { d[i * 4] = s[i * 4]; d[i * 4 + 1] = s[i * 4 + 1]; d[i * 4 + 2] = s[i * 4 + 2]; d[i * 4 + 3] = s[i * 4 + 3]; }
+        L.ctx.putImageData(out, x0, y0); L.touch(); a.requestRender();
+      };
+    }, { img, tmap, box: { x0: CX - ICX * SC, y0: CY - ICY * SC, x1: CX + (958 - ICX) * SC, y1: CY + (508 - ICY) * SC } });
+    const P = KP.pts, s0 = toS(P[0]);
+    await handIn([{ k: 1, x: s0[0], y: s0[1], up: true }], null); await F(6); st.hands[0].press = true;
+    const NF = 90;
+    for (let i = 1; i <= NF; i++) {
+      const T0 = i / NF; let j = 0; while (j < P.length - 1 && P[j + 1][2] <= T0) j++;
+      const q = toS(P[j]); await app((v) => window.__khatt(v), T0); setHand(q[0], q[1]);
+      const lift = j < P.length - 1 && P[j + 1][3] !== P[j][3];
+      st.hands[0].press = !lift; await snap();
+    }
+    st.hands[0].press = false; await F(8); await handOut();
+  }
   await F(14);
   cp(3);
 
@@ -289,11 +322,11 @@
   await quiet(); await F(4);
   await colour(42, 0.06, 0.04, N, { r: 243, g: 233, b: 212 });
   await app(() => { const a = window.__app; a.tools.ruler.smooth = 0.3; a.armShape('square'); });
-  await shape2([40, 170], [320, 420], [], null);
-  await multiTap(2, [180, 540], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
+  await shape2([40, 206], [320, 380], [], null);
+  await multiTap(2, [180, 330], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
   await app(() => window.__app.armShape('square'));
   await shape2([30, 154], [330, 454], REST1, TAG1, 1);
-  await multiTap(2, [180, 540], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
+  await multiTap(2, [180, 330], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
   await openTools();
   await pickTool(10, N);
   await knob('#brushes .stab .knob', 70, 0, N);
@@ -338,8 +371,8 @@
   await openLayers2();
   { const b = await R('#layers .tapshield'); if (b) await tap(b, W({ t: 'إلغاء', s: 'النقر على الدرع', cx: 90 }), 1, 14, 18); }
   await quiet(); await F(6);
-  await multiTap(2, [180, 560], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
-  await multiTap(3, [180, 560], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع' })); await handOut();
+  await multiTap(2, [180, 330], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
+  await multiTap(3, [180, 330], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع' })); await handOut();
   await say('front');
   cp(7);
 
@@ -378,7 +411,7 @@
     const adds = await RS('#addmenu > button');
     await tap(adds[5], N, 1, 10, 10);
     const gal = await RS('#addmenu .subpick button');
-    page.once('filechooser', (fc) => fc.setFiles(path.join(V, 'media2', 'shake-calm.webp')));
+    page.once('filechooser', (fc) => fc.setFiles(path.join(V, 'media2', 'shake-new.gif')));
     await tap(gal[0], N, 1, 10, 6);
     await wait(1500); await F(10);
   }
@@ -402,7 +435,7 @@
       await drag(m, [180, 322], 26, N); await handOut();
       q = await corners();
       const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2, w = q[2][0] - q[0][0];
-      const k = 310 / w;
+      const k = +(process.env.CUPW || 180) / w;
       await drag(q[2], [cx + (q[2][0] - cx) * k, cy + (q[2][1] - cy) * k], 26, N); await handOut();
       console.log('cup now', JSON.stringify(await corners()));
     }
@@ -413,6 +446,7 @@
   // ---------------------------------------------------------------- 12 · the words: brown, a font, ✓; size; the pen: another font; distort; Shift for perspective
   await colour(28, 0.72, 0.85, N, { r: 92, g: 54, b: 28 });
   await openLayers2();
+  { const r = await rowOf(await idx('front')); await tap(r, N, 1, 10, 10); await wait(400); }
   { const hd = await layersHead(); await tap(hd[2], N, 1, 10, 12); }
   { const adds = await RS('#addmenu > button'); await tap(adds[1], N, 1, 10, 8); }
   await wait(400);
@@ -466,7 +500,7 @@
     console.log('words q', JSON.stringify(q));
     // Shift: the bottom corners come in together, the words narrow toward the cup's foot
     const from = q[2], to = [q[2][0] - 11, q[2][1]];
-    await handIn([{ k: 1, x: from[0], y: from[1], up: true }, restHand(REST1)], null, [TAG1]);
+    await handIn([{ k: 1, x: from[0], y: from[1], up: true }, restHand(REST1, 1)], null, [TAG1]);
     await F(14); st.hands[1].press = true; await TI('touchStart', REST1); await wait(300);
     st.hands[0].press = true; await TI('touchStart', [...REST1, [from[0], from[1], 9]]);
     for (let i = 1; i <= 18; i++) { const e = ease(i / 18), x = from[0] + (to[0] - from[0]) * e; await TI('touchMove', [...REST1, [x, from[1], 9]]); st.hands[0].x = x; await snap(); }

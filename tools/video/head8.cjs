@@ -16,6 +16,8 @@ const HANDS = [
   // the left hand, flipped from the user's icons: a thumb (Shift), a thumb and forefinger (Shift + Alt, and two fingers on the work)
   { src: 'hand-thumb.png', w: 310, h: 251, tx: 283, ty: 113, sc: 0.36 },
   { src: 'hand-span.png', w: 309, h: 361, tx: 172, ty: 19, t2x: 289, t2y: 212, sc: 0.36 },
+  // the right hand's thumb and forefinger, as the user sent it: two fingers on the work
+  { src: 'hand-span-r.png', w: 309, h: 361, tx: 137, ty: 19, t2x: 20, t2y: 212, sc: 0.36 },
 ].map((h) => ({ ...h, src: 'data:image/png;base64,' + b64(h.src) }));
 const HW = 118; // on-screen width of a hand, CSS px
 
@@ -24,6 +26,8 @@ const CSS = `
 @font-face { font-family: Plex; font-weight: 700; src: url(data:font/woff2;base64,${b64('ibm-plex-sans-arabic-arabic-700-normal.woff2')}) format('woff2'); }
 /* larger icons for the lesson */
 #install, #toast { display: none !important; }
+/* the save menu above the work, so it is not taken for the picture */
+#export { top: 74px !important; }
 #vo { position: fixed; inset: 0; z-index: 99999; pointer-events: none; direction: rtl; font-family: Plex, sans-serif; color: #fff; }
 #vo * { box-sizing: border-box; }
 #vo-card { position: absolute; inset: 0; opacity: 0; }
