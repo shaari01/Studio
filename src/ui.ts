@@ -139,7 +139,7 @@ export class UI {
       const open = this.toolGrid.classList.contains('open');
       this.app.commitFloat();
       this.closePanels();
-      if (!open) { this.placeToolPanel(); tintAll(this.toolGrid, this.app.color, true); this.toolGrid.classList.add('open'); }
+      if (!open) { this.placeToolPanel(); tintAll(this.toolGrid, this.app.color, true); this.toolGrid.classList.add('open'); this.fitToolGrid(); }
       this.cup.classList.toggle('on', !open);
     });
     d.append(this.cup, this.drop, this.layersBtn);
@@ -156,7 +156,7 @@ export class UI {
       (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
     }
     g.append(pair);
-    addEventListener('resize', () => this.placeToolPanel());
+    addEventListener('resize', () => { this.placeToolPanel(); this.fitToolGrid(); });
     loadStamps();
     g.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(g);
@@ -204,6 +204,13 @@ export class UI {
     this.cupKey = key;
     if (!key) { im.src = 'ui/cup.webp'; return; }
     cupWithTool(app.tool, app.color).then((u) => { if (this.cupKey === key) im.src = u; }, () => { this.cupKey = ''; setTimeout(() => this.refreshCup(), 1500); });
+  }
+  /** The column scrolls only when its tools do not all fit; otherwise nothing clips the glow of the tool in hand. */
+  private fitToolGrid() {
+    const g = this.toolGrid;
+    if (!g.classList.contains('open')) return;
+    g.classList.remove('fits');
+    g.classList.toggle('fits', g.scrollHeight <= g.clientHeight + 1);
   }
   /** The tools column stands over the cup; the list of the tool chosen opens to its right, over the palette and the easel. */
   private placeToolPanel() {
@@ -364,21 +371,99 @@ export class UI {
     this.root.append(n); setTimeout(() => n.remove(), 2200);
   }
   /** The guide video (published with the app) over the whole screen. A tap outside the picture closes it; a video that will not play is a 😔. */
+  /** The guide (a long press on the red hand): a video over the paper like any video in the app — one finger moves it,
+   *  two fingers size it, the triangle stops and plays it, the time line chooses the moment. It is no layer and never saved;
+   *  it goes when it ends, or at another long press on the red hand. */
+  private guide: (() => void) | null = null;
   showGuide() {
-    if (document.querySelector('.guidebox')) return;
-    const box = el('div', 'guidebox');
-    const v = document.createElement('video');
+    if (this.guide) { this.guide(); return; }
+    const box = el('div', 'guidebox'), v = document.createElement('video'), ctl = el('div', 'gctl');
+    const play = el('div', 'gplay', '<svg viewBox="0 0 10 10"><path d="M1.6 .9 9.2 5 1.6 9.1Z" stroke-linejoin="round"/></svg>'), line = el('div', 'gline', '<i></i><b></b>');
+    ctl.append(play, line);
     v.src = import.meta.env.BASE_URL + 'help/guide.mp4';
-    v.muted = true; v.playsInline = true; v.autoplay = true; v.controls = true; v.preload = 'auto';
-    box.append(v);
-    let armed = false;
-    const close = () => { v.pause(); v.removeAttribute('src'); v.load(); box.remove(); };
-    // only a tap that starts and ends on the dark around the picture closes it (not the finger still down from the long press)
-    box.addEventListener('pointerdown', (e) => { e.stopPropagation(); armed = e.target === box; });
-    box.addEventListener('pointerup', (e) => { e.stopPropagation(); if (armed && e.target === box) close(); armed = false; });
-    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    v.muted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+    v.disablePictureInPicture = true;
+    box.append(v, ctl);
+    // first place: a narrow phone picture at the top left, clear of the layers and the dock
+    const ar = 9 / 16;
+    let w = Math.round(Math.min(innerWidth * 0.56, innerHeight * 0.5 * ar)), x = 10, y = 64;
+    const place = () => {
+      w = Math.max(110, Math.min(innerWidth * 1.4, w));
+      const h = w / ar;
+      x = Math.max(60 - w, Math.min(innerWidth - 60, x)); y = Math.max(-h + 60, Math.min(innerHeight - 60, y));
+      box.style.width = w + 'px'; box.style.height = h + 'px'; box.style.setProperty('--bs', Math.max(18, Math.min(44, w * 0.11)) + 'px');
+      box.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    place();
+    // the controls are clear while touched and a moment after, then fade back, as on any video in the app
+    let fade = 0;
+    const wake = () => { box.classList.add('awake'); clearTimeout(fade); fade = window.setTimeout(() => box.classList.remove('awake'), 1600); };
+    const tick = () => {
+      const t = (v.currentTime || 0) / (v.duration || 1);
+      (line.firstElementChild!.nextElementSibling as HTMLElement).style.width = t * 100 + '%';
+      box.classList.toggle('playing', !v.paused);
+    };
+    v.addEventListener('timeupdate', tick); v.addEventListener('play', tick); v.addEventListener('pause', tick);
+    const close = () => {
+      if (!this.guide) return;
+      this.guide = null; clearTimeout(fade);
+      v.pause(); v.removeAttribute('src'); v.load(); box.remove();
+    };
+    this.guide = close;
+    v.addEventListener('ended', close);
     v.addEventListener('error', () => { close(); this.note('guide video failed'); }, { once: true });
+    // fingers: one moves it (or chooses the moment on the time line, or taps the triangle); two size it
+    const pts = new Map<number, { x: number; y: number }>();
+    let mode: 'move' | 'scrub' | 'play' | null = null, d0 = 0, w0 = 0, mx = 0, my = 0, moved = false;
+    const seek = (cx: number) => {
+      const r = line.getBoundingClientRect();
+      if (v.duration) v.currentTime = Math.max(0, Math.min(1, (cx - r.left) / r.width)) * v.duration;
+      tick();
+    };
+    const mid = () => { const a = [...pts.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) }; };
+    box.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); e.preventDefault();
+      box.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      wake();
+      if (pts.size === 1) {
+        moved = false; mx = e.clientX; my = e.clientY;
+        const pr = play.getBoundingClientRect(), lr = line.getBoundingClientRect(), pad = 14;
+        const onLine = box.classList.contains('playing') && e.clientX >= pr.right && e.clientX <= lr.right + pad && e.clientY >= lr.top - pad * 1.5 && e.clientY <= lr.bottom + pad * 1.5;
+        if (onLine) { mode = 'scrub'; seek(e.clientX); }
+        else if (e.clientX >= pr.left - pad && e.clientX <= pr.right + pad && e.clientY >= pr.top - pad && e.clientY <= pr.bottom + pad) mode = 'play';
+        else mode = 'move';
+      } else if (pts.size === 2) { const m = mid(); d0 = m.d || 1; w0 = w; mx = m.x; my = m.y; mode = null; }
+    });
+    box.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pts.size >= 2) {
+        const m = mid(), k = m.d / d0, nw = w0 * k;
+        // sized about the fingers' middle, and carried with it
+        x = m.x - ((m.x - x) * nw) / w + (m.x - mx); y = m.y - ((m.y - y) * nw) / w + (m.y - my);
+        w = nw; mx = m.x; my = m.y; place(); wake(); return;
+      }
+      if (mode === 'scrub') { seek(e.clientX); wake(); return; }
+      const dx = e.clientX - mx, dy = e.clientY - my;
+      if (!moved && Math.hypot(dx, dy) < 8) return;
+      moved = true; if (mode === 'play') mode = 'move';
+      if (mode === 'move') { x += dx; y += dy; mx = e.clientX; my = e.clientY; place(); }
+    });
+    const up = (e: PointerEvent) => {
+      e.stopPropagation();
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size === 0) {
+        if (mode === 'play' && !moved) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+        mode = null;
+      } else if (pts.size === 1) { const a = [...pts.values()][0]; mx = a.x; my = a.y; mode = 'move'; moved = true; }
+    };
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
     this.root.append(box);
+    wake();
     v.play().catch(() => {});
   }
   toast(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') {
@@ -645,7 +730,7 @@ export class UI {
     const work = () => {
       if (token !== this.kToken) return;
       const t = performance.now();
-      while (pending.length && performance.now() - t < 12) {
+      while (pending.length && performance.now() - t < 8) {
         const [c, i] = pending.shift()!, kb = KNIVES[i];
         const g = ctx2d(c); g.clearRect(0, 0, c.width, c.height);
         if (kb.ribbon !== undefined) {
@@ -654,9 +739,9 @@ export class UI {
         } else previewStroke(g, c.width, c.height, kb, col, Math.min(c.height * 0.5, kb.size * dpr * 0.9), 'knife');
         delete c.dataset.todo;
       }
-      if (pending.length) requestAnimationFrame(work);
+      if (pending.length) requestAnimationFrame(() => setTimeout(work, 0));
     };
-    preloadRibbons().then(() => requestAnimationFrame(work));
+    preloadRibbons().then(() => requestAnimationFrame(() => setTimeout(work, 0)));
   }
   private penPrev = makeCanvas(1, 1);
   private showPen() {
@@ -786,15 +871,16 @@ export class UI {
     const work = () => {
       if (token !== this.renderToken) return;
       const t0 = performance.now();
-      while (pending.length && performance.now() - t0 < 14) {
+      while (pending.length && performance.now() - t0 < 8) {
         const [c, id] = pending.shift()!;
         const g2 = ctx2d(c); g2.clearRect(0, 0, c.width, c.height);
         previewStroke(g2, c.width, c.height, BRUSHES[id], STUDIO ? ink : { r: 244, g: 244, b: 246 }, undefined, t === 'paint' ? 'soft' : '');
         delete c.dataset.todo;
       }
-      if (pending.length) requestAnimationFrame(work);
+      if (pending.length) requestAnimationFrame(() => setTimeout(work, 0));
     };
-    requestAnimationFrame(work);
+    // the samples are drawn after the frame that shows the tool chosen and its glow
+    requestAnimationFrame(() => setTimeout(work, 0));
     const selEl = this.previews.get(sel);
     if (selEl && list.some((b) => b.id === sel)) requestAnimationFrame(() => selEl.scrollIntoView({ block: 'nearest' }));
   }
@@ -854,7 +940,8 @@ export class UI {
     // Studio: the wheel spans from the cup's left edge to the right of the screen
     let W = 236;
     if (STUDIO && this.cup) {
-      const right = this.colors.getBoundingClientRect().right || innerWidth - 8;
+      // measured from the layout, never from the panel while it rises into place: the wheel keeps one size and one place
+      const right = innerWidth - (parseFloat(getComputedStyle(this.colors).right) || 8);
       W = Math.round(Math.max(150, Math.min(240, right - this.cup.getBoundingClientRect().left)));
       this.colors.style.width = W + 'px';
       this.wheel.style.width = this.wheel.style.height = W + 'px';
