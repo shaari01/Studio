@@ -365,14 +365,16 @@
   await addLayer(); await tagActive('front'); await quiet(); await F(4);
   await app(() => { const a = window.__app; a.tools.sponge.size = +(window.__FS || 185) * a.dpr; a.tools.sponge.opacity = 1; a.ui.refreshPads(); });
   await colour(128, 0.55, 0.4, N, { r: 96, g: 150, b: 88 });
-  await sprayC([[40, 326], [44, 396], [72, 442], [132, 452]]);
+  // the big dark leaves last: the two-finger undo below takes them away in plain sight, and three fingers bring them back
   await sprayC([[232, 452], [298, 446], [326, 398]]);
+  await sprayC([[40, 326], [44, 396], [72, 442], [132, 452]]);
   await handOut(); await F(8);
   await openLayers2();
   { const b = await R('#layers .tapshield'); if (b) await tap(b, W({ t: 'إلغاء', s: 'النقر على الدرع', cx: 90 }), 1, 14, 18); }
   await quiet(); await F(6);
-  await multiTap(2, [180, 330], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
-  await multiTap(3, [180, 330], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع' })); await handOut();
+  // the hand taps high on the square, so the dark leaves it takes away and brings back are in plain sight below it
+  await multiTap(2, [180, 186], W({ t: 'تراجع', s: 'النقر بإصبعين', y: 520 })); await handOut();
+  await multiTap(3, [180, 186], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع', y: 520 })); await handOut();
   await say('front');
   cp(7);
 
@@ -579,8 +581,23 @@
   {
     const hd = await layersHead(), r = hd[0];
     await handIn([{ k: 1, x: r.x, y: r.y + 4, up: true }], W({ t: 'التعليمات', s: 'نقر مطوّل' }));
-    await F(14); st.hands[0].press = true; await TI('touchStart', [[r.x, r.y, 9]]); await F(6); await wait(800); await TI('touchEnd', []); st.hands[0].press = false; await F(12); await handOut();
-    await wait(900); await F(60);
+    // held long enough to be seen: a ring grows round the finger until the guide opens
+    await F(14); st.hands[0].press = true; await TI('touchStart', [[r.x, r.y, 9]]);
+    for (let i = 1; i <= 30; i++) { const e = ease(i / 30); st.ring = { x: r.x, y: r.y, r: 12 + 24 * e, op: 0.35 + 0.65 * e }; await F(1); }
+    await wait(700); await F(10); await TI('touchEnd', []); st.hands[0].press = false; st.ring = null; await F(10); await handOut();
+    await wait(900); await F(30);
+    // it is a video over the work like any other: one finger carries it aside
+    {
+      const g = await R('.guidebox');
+      if (g) {
+        const from = [g.x, g.y + g.h * 0.3], to = [from[0] + 110, from[1] + 120];
+        await handIn([{ k: 1, x: from[0], y: from[1], up: true }], W({ t: 'تحريك', s: 'سحب بإصبع' }));
+        await F(8); st.hands[0].press = true; await TI('touchStart', [[from[0], from[1], 9]]);
+        for (let i = 1; i <= 24; i++) { const e = ease(i / 24), x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e; await TI('touchMove', [[x, y, 9]]); st.hands[0].x = x; st.hands[0].y = y; await F(1); }
+        await TI('touchEnd', []); st.hands[0].press = false; await F(10); await handOut();
+      }
+    }
+    await F(45);
     console.log('guide open', await app(() => { const v = document.querySelector('.guidebox video'); return v ? [v.readyState, v.currentTime] : null; }));
   }
   console.log('outro', n);

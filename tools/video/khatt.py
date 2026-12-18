@@ -5,9 +5,9 @@ import numpy as np, json, sys
 im = Image.open('media2/khatt.png').convert('RGBA'); A = np.array(im); W, H = im.size
 S = [  # image px
     # خ: the head up, the top left to right, round the side, the bottom right to left
-    [(604, 314), (650, 287), (740, 287), (785, 300), (800, 350), (785, 400), (740, 432), (540, 432)],
+    [(604, 314), (650, 287), (740, 287), (775, 297), (792, 350), (775, 410), (740, 432), (505, 432)],
     # ط: the shell's back left to right, then its bottom right to left
-    [(262, 384), (262, 330), (290, 290), (330, 287), (420, 287), (452, 300), (462, 340), (452, 384), (430, 432), (380, 432), (100, 432), (98, 452)],
+    [(262, 352), (262, 330), (285, 296), (330, 287), (440, 287), (480, 300), (492, 350), (480, 405), (450, 432), (380, 432), (110, 432), (98, 452)],
     # ط: the stick, top to bottom
     [(258, 48), (258, 250)],
     # the dot of خ
@@ -23,12 +23,29 @@ for si, s in enumerate(S):
         cum += L
     pts.append((s[-1][0], s[-1][1], cum, si))
 P = np.array(pts); total = cum
+# the word is four separate pieces (the خ, its dot, the shell of ط, its stick): each pixel belongs to one piece only,
+# and is shown only by the stroke that writes that piece, so no edge of another piece ever shows ahead of the pen
+from scipy import ndimage
+lab, nlab = ndimage.label(A[:, :, 3] > 40)
+assert nlab == 4, nlab
+_, (iy, ix) = ndimage.distance_transform_edt(lab == 0, return_indices=True)
+piece = lab[iy, ix]  # the faint edge pixels join the piece they border
+own = {si: piece[int(s[0][1]), int(s[0][0])] for si, s in enumerate(S)}  # each stroke starts on its own piece
+assert sorted(own.values()) == [1, 2, 3, 4], own
+R = 36
 ys, xs = np.where(A[:, :, 3] > 0)
 T = np.full((H, W), 65535, np.uint32)
-for k in range(0, len(xs), 20000):
-    x = xs[k:k + 20000, None]; y = ys[k:k + 20000, None]
-    j = ((x - P[None, :, 0]) ** 2 + (y - P[None, :, 1]) ** 2).argmin(1)
-    T[ys[k:k + 20000], xs[k:k + 20000]] = np.round(P[j, 2] / total * 65000).astype(np.uint32)
+for si in range(len(S)):
+    Q = P[P[:, 3] == si]
+    sel = piece[ys, xs] == own[si]
+    sx, sy = xs[sel], ys[sel]
+    for k in range(0, len(sx), 20000):
+        x = sx[k:k + 20000, None]; y = sy[k:k + 20000, None]
+        # like a broad nib: a pixel shows the first moment the pen comes within R of it (the strokes are 66 px thick)
+        d2 = (x - Q[None, :, 0]) ** 2 + (y - Q[None, :, 1]) ** 2
+        near = d2 <= R * R
+        first = np.where(near.any(1), np.where(near, Q[None, :, 2], np.inf).min(1), Q[d2.argmin(1), 2] + R)  # the far rim follows a moment after
+        T[sy[k:k + 20000], sx[k:k + 20000]] = np.round(np.minimum(first, total) / total * 65000).astype(np.uint32)
 out = np.zeros((H, W, 4), np.uint8); out[:, :, 0] = T >> 8; out[:, :, 1] = T & 255; out[:, :, 3] = 255
 Image.fromarray(out).save('media2/khatt-t.png')
 # the pen's way, with a lift between strokes (the hand glides over the gap)

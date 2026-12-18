@@ -28,6 +28,16 @@ const CSS = `
 #install, #toast { display: none !important; }
 /* the save menu above the work, so it is not taken for the picture */
 #export { top: 74px !important; }
+/* in the video only: what each kind of file is, small under its picture */
+#export .ib { position: relative; overflow: visible; }
+#export .ib::after { position: absolute; left: 50%; top: calc(100% - 2px); transform: translateX(-50%); white-space: nowrap; direction: ltr;
+  font: 700 14px/1 Plex, sans-serif; color: #111; text-shadow: 0 0 2px #fff, 0 0 5px #fff, 0 0 10px #fff; pointer-events: none; }
+#export .ib:has(img[src$="s-jpg.webp"])::after { content: 'JPG · PNG'; }
+#export .ib:has(img[src$="s-psd.webp"])::after { content: 'PSD'; }
+#export .ib:has(img[src$="s-pdf.webp"])::after { content: 'PDF'; }
+#export .ib:has(img[src$="s-mp4.webp"])::after { content: 'MP4'; }
+#export .ib:has(img[src$="s-save.webp"])::after { content: 'حفظ'; direction: rtl; font-size: 16px; }
+#export .ib:has(img[src$="s-share.webp"])::after { content: 'مشاركة'; direction: rtl; font-size: 16px; }
 #vo { position: fixed; inset: 0; z-index: 99999; pointer-events: none; direction: rtl; font-family: Plex, sans-serif; color: #fff; }
 #vo * { box-sizing: border-box; }
 #vo-card { position: absolute; inset: 0; opacity: 0; }
@@ -222,6 +232,8 @@ const CSS = `
     await F(16);
     st.hands[0].press = true; await F(3);
     await touch('touchStart', pts); await touch('touchEnd', []);
+    // the app knows a tap of several fingers a moment after they lift: the change is filmed while the hand is still there
+    await page.waitForTimeout(450);
     st.hands[0].press = false; await F(26);
   }
 
