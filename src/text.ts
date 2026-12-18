@@ -176,7 +176,9 @@ export function editText(app: App, layer: Layer | null) {
 
   const close = () => { wrap.remove(); scrim.remove(); if (hid && layer) { layer.visible = true; hid = false; app.requestRender(); } };
   no.addEventListener('click', close);
-  scrim.addEventListener('click', close);
+  // the click a phone sends after the tap that opened the editor must not close it at once
+  const opened = performance.now();
+  scrim.addEventListener('click', () => { if (performance.now() - opened > 400) close(); });
   yes.addEventListener('click', async () => {
     const s = ta.value.replace(/\s+$/, '');
     const r = box.getBoundingClientRect(), tr = ta.getBoundingClientRect();
@@ -185,10 +187,11 @@ export function editText(app: App, layer: Layer | null) {
     await ready(font, s);
     const k = 1 / app.view.s;
     if (layer && old) {
-      // same place, new words or font
-      const before = { ...old }, after: TextSpec = { ...old, s, font, align };
-      const set = (x: TextSpec) => { layer.text = x; renderText(layer); app.doc.emit('pixels'); };
+      // same place, new words or font: the frame's moving and scaling is kept first, then the words change
       app.commitFloat();
+      const cur = layer.text ?? old;
+      const before = { ...cur }, after: TextSpec = { ...cur, s, font, align };
+      const set = (x: TextSpec) => { layer.text = x; renderText(layer); app.doc.emit('pixels'); };
       set(after);
       app.history.push({ bytes: 0, undo: () => set(before), redo: () => set(after) });
       app.startFloat(app.doc.indexOf(layer));

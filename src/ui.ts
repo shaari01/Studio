@@ -363,6 +363,24 @@ export class UI {
     onTap(n, () => n.remove());
     this.root.append(n); setTimeout(() => n.remove(), 2200);
   }
+  /** The guide video (published with the app) over the whole screen. A tap outside the picture closes it; a video that will not play is a 😔. */
+  showGuide() {
+    if (document.querySelector('.guidebox')) return;
+    const box = el('div', 'guidebox');
+    const v = document.createElement('video');
+    v.src = import.meta.env.BASE_URL + 'help/guide.mp4';
+    v.muted = true; v.playsInline = true; v.autoplay = true; v.controls = true; v.preload = 'auto';
+    box.append(v);
+    let armed = false;
+    const close = () => { v.pause(); v.removeAttribute('src'); v.load(); box.remove(); };
+    // only a tap that starts and ends on the dark around the picture closes it (not the finger still down from the long press)
+    box.addEventListener('pointerdown', (e) => { e.stopPropagation(); armed = e.target === box; });
+    box.addEventListener('pointerup', (e) => { e.stopPropagation(); if (armed && e.target === box) close(); armed = false; });
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    v.addEventListener('error', () => { close(); this.note('guide video failed'); }, { once: true });
+    this.root.append(box);
+    v.play().catch(() => {});
+  }
   toast(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') {
     const t = this.toastEl;
     t.innerHTML = kind === 's-save' ? I.pic('s-save') : kind === 'undo' ? I.iconArrow(false) : kind === 'redo' ? I.iconArrow(true) : kind === 'lock' ? I.iconLock(true) : I.iconEye(false);
@@ -948,7 +966,7 @@ export class UI {
         this.held = !this.held; localStorage.setItem('layersHeld', this.held ? '1' : '0');
         this.renameFor = null; this.menuFor = null; this.addMenu.classList.remove('open');
         this.refreshLayers();
-      });
+      }, () => this.showGuide()); // a long press: the guide video
       // from the left: watch only (−) / free (/), merge the chosen layers (×), bring in a file (↓), a new layer (+)
       head.append(this.holdBtn, this.mergeBtn, this.insertBtn, this.plusBtn); // a new (shining) layer nearest the hand, at the right
     } else {
