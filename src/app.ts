@@ -15,6 +15,7 @@ import { modifiers, wasModifier, markModifier, heldIds } from './mods';
 import { ShapeKind, shapeBox, lineEnds, tracePath, isLine, linePoints, lineDash, shapePaths } from './shapes';
 import { saveDoc, prefs } from './storage';
 import type { UI } from './ui';
+import { Shield, ShieldMode } from './shield';
 
 export interface ToolSet { brush: number; size: number; opacity: number; smooth: number }
 
@@ -24,7 +25,7 @@ interface Primary {
   lx: number; ly: number;
 }
 /** Layers lifted for moving, scaling, turning and distorting: their content box mapped onto the quad q. */
-interface Float { layers: Layer[]; box: Rect; q: P[]; distort: boolean; mergeInto?: Layer; /** a single text: the frame of its own buttons (edit, delete, mirror, turn) */ textMode?: boolean }
+interface Float { layers: Layer[]; box: Rect; q: P[]; distort: boolean; mergeInto?: Layer; /** a ruler shape drawn behind a shield: only its open part settles */ shielded?: boolean; /** a single text: the frame of its own buttons (edit, delete, mirror, turn) */ textMode?: boolean }
 const sub = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
 const addv = (a: P, v: P, k = 1): P => ({ x: a.x + v.x * k, y: a.y + v.y * k });
 const dot = (a: P, b: P) => a.x * b.x + a.y * b.y;
@@ -54,6 +55,10 @@ export class App {
   /** Sound layer whose waveform bar is showing. */
   waveFor: Layer | null = null;
   float: Float | null = null;
+  /** The shield in force (Studio): where the hand may work, taken from one layer's shapes. Never saved. */
+  shield: Shield | null = null;
+  /** The red veil of the shield is drawn on a glass of its own above the paper, so filming the screen never sees it. */
+  private veilEl: HTMLCanvasElement | null = null;
   resizeMode = false;
   resizeDrag: { x0: number; y0: number; x1: number; y1: number; h: string } | null = null;
   ui!: UI;
@@ -169,10 +174,53 @@ export class App {
     if (this.dirtyRender) {
       this.dirtyRender = false;
       composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer(), still);
+      this.drawVeil();
       this.drawOverlays();
     }
     requestAnimationFrame(this.loop);
   };
+  // ---------------------------------------------------------------- shield
+  /** Put a shield on: `in` guards what lies inside the layer's shapes, `out` all that lies outside them. */
+  setShield(l: Layer, mode: ShieldMode): boolean {
+    this.clearShield(false);
+    const doc = this.doc;
+    // it needs about a layer and a half (where work may land, its veil, the glass the veil is shown on)
+    if (doc.indexOf(l) < 0 || doc.layers.length + 2 > doc.maxLayers()) { this.ui.note('shield: no room'); return false; }
+    try { this.shield = new Shield(l, mode, doc); }
+    catch (e) { this.shield = null; this.ui.note('shield: ' + e); return false; }
+    this.requestRender();
+    return true;
+  }
+  clearShield(refresh = true) {
+    if (!this.shield) return;
+    this.shield.free(); this.shield = null;
+    if (this.veilEl) { this.veilEl.width = this.veilEl.height = 1; this.veilEl.remove(); this.veilEl = null; }
+    this.requestRender();
+    if (refresh) this.ui?.refreshLayers();
+  }
+  /** The shield, if it still stands: it falls when its layer is gone or the paper changed size. */
+  liveShield(): Shield | null {
+    const s = this.shield;
+    if (s && (this.doc.indexOf(s.layer) < 0 || s.open.width !== this.doc.w || s.open.height !== this.doc.h)) this.clearShield();
+    return this.shield;
+  }
+  private drawVeil() {
+    const s = this.liveShield();
+    if (!s) return;
+    let c = this.veilEl;
+    if (!c) {
+      c = this.veilEl = document.createElement('canvas');
+      c.id = 'veil';
+      this.canvas.after(c);
+    }
+    if (c.width !== this.canvas.width || c.height !== this.canvas.height) { c.width = this.canvas.width; c.height = this.canvas.height; }
+    const g = ctx2d(c);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(new DOMMatrix([this.dpr, 0, 0, this.dpr, 0, 0]).multiplySelf(this.view.matrix()));
+    s.drawVeil(g, this.doc.w, this.doc.h);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
   private floatLayer(): FloatLayer | null {
     const f = this.float;
     return f ? { layers: f.layers, box: f.box, q: f.q, m: isAffine(f.q) ? affineOf(f.box, f.q) : null } : null;
@@ -464,13 +512,17 @@ export class App {
     if (ti >= 0) doc.layers.splice(ti, 1);
     if (doc.indexOf(target) < 0) return;
     const before = snap(target);
-    const g = target.ctx;
+    // a ruler shape behind a shield: laid first on a sheet of its own, where only its open part is kept
+    const sh = f.shielded ? this.liveShield() : null;
+    const sheet = sh ? makeCanvas(doc.w, doc.h) : null;
+    const g = sheet ? ctx2d(sheet) : target.ctx;
     g.save(); g.imageSmoothingQuality = 'high';
     if (tmp.obj && m) { g.setTransform(m.multiply(tmp.obj.m)); g.drawImage(tmp.obj.src, 0, 0); }
     else if (still) g.drawImage(tmp.canvas, 0, 0);
     else if (m) { g.setTransform(m); g.drawImage(tmp.canvas, 0, 0); }
     else drawQuad(g, tmp.canvas, f.box, f.q, 32);
     g.restore();
+    if (sh && sheet) { sh.keepOpen(g, { x: 0, y: 0, w: doc.w, h: doc.h }); target.ctx.drawImage(sheet, 0, 0); sheet.width = sheet.height = 1; }
     tmp.canvas.width = tmp.canvas.height = 1; delete tmp.obj;
     const after = snap(target);
     target.touch();
@@ -529,6 +581,8 @@ export class App {
     this.requestRender();
     const q0 = boxCorners(f.box);
     const still = f.q.every((p, i) => Math.hypot(p.x - q0[i].x, p.y - q0[i].y) < 0.01);
+    // the shield was taken where its layer stood: moved, it no longer fits, so it falls
+    if (!still && this.shield && f.layers.includes(this.shield.layer)) this.clearShield();
     if (f.mergeInto) { this.settle(f, still); return; }
     if (still) return;
     const m = isAffine(f.q) ? affineOf(f.box, f.q) : null;
@@ -623,7 +677,14 @@ export class App {
   private placeShape() {
     const S = this.shapeDrag; this.shapeDrag = null;
     if (!S || !this.shape || Math.hypot(S.b.x - S.a.x, S.b.y - S.a.y) * this.view.s < 4) { this.requestRender(); return; }
-    this.placeOnLayer((l) => { l.ctx.save(); this.paintShape(l.ctx, S); l.ctx.restore(); });
+    const sh = this.liveShield(), t = this.doc.layers[this.doc.active];
+    const own = !t || !!t.media || !!t.text || t.locked || !t.visible; // the shape will get a layer of its own
+    this.placeOnLayer((l) => {
+      l.ctx.save(); this.paintShape(l.ctx, S); l.ctx.restore();
+      // on a layer of its own the shape is trimmed at once; laid into the layer in hand, when it settles
+      if (sh && own) sh.keepOpen(l.ctx, { x: 0, y: 0, w: this.doc.w, h: this.doc.h });
+    });
+    if (sh && this.float?.mergeInto) this.float.shielded = true;
   }
   /**
    * New content (a shape, a picture, text…) goes onto the layer in hand: it floats above it for placing,
@@ -740,6 +801,15 @@ export class App {
     if (l.text && this.tool === 'cutter') delete l.text; // cut: the words become a picture
     // a kept picture is never painted on (the paint goes onto a fresh layer above it, so it moves alone); the knife cuts it
     if (freeOf(l) === 'obj' && this.tool === 'cutter') delete l.obj;
+    if (STUDIO && l.text && !l.media && this.liveShield() && !l.locked && l.visible && this.tool !== 'cutter') {
+      // behind a shield the words themselves are painted on: from here they are a picture (undo brings them back)
+      const t = l.text, k = l.kind, doc = this.doc;
+      const flat = () => { delete l.text; if (k === 'text') delete l.kind; doc.emit('layers'); };
+      const back = () => { l.text = t; if (k !== undefined) l.kind = k; renderText(l); doc.emit('layers'); };
+      flat();
+      this.history.push({ bytes: 0, undo: back, redo: flat });
+      this.ui.refreshLayers();
+    }
     if ((l.media || l.text || l.obj) && this.tool !== 'cutter') {
       // a video, sound, text or kept picture is not painted on: the stroke goes onto a fresh layer above it
       const n = d.newLayer(d.active + 1);
@@ -759,7 +829,7 @@ export class App {
     if (!l) { pr.mode = 'inert'; return false; }
     this.ui.closePanels();
     const set = this.set;
-    this.engine.begin(l, this.tool, this.brush, { size: set.size, opacity: set.opacity, smooth: set.smooth, pen: this.pen }, this.inkColor(), this.view.s, pr.type === 'pen');
+    this.engine.begin(l, this.tool, this.brush, { size: set.size, opacity: set.opacity, smooth: set.smooth, pen: this.pen }, this.inkColor(), this.view.s, pr.type === 'pen', STUDIO ? this.liveShield() : null);
     pr.mode = 'draw';
     for (const q of pr.buf) this.engine.add(q);
     pr.buf = [];

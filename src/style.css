@@ -555,3 +555,16 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .track.tilt .knob { top: 6px; }
 .studio .dial .dk { width: 13px; height: 13px; margin: -6.5px; box-shadow: 0 2px 4px rgba(0,0,0,.45), inset 0 -1px 2px rgba(0,0,0,.2); }
 .knob, .studio .track .knob { box-shadow: 0 2px 4px rgba(0,0,0,.45), inset 0 -1px 2px rgba(0,0,0,.2); }
+
+/* ---- the shield (Studio) */
+/* the red veil over what a shield guards: its own glass above the paper, never touched, never filmed */
+#veil { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; pointer-events: none; }
+/* a swipe on the layers scrolls the list; a layer held a moment lifts a little, ready to be moved */
+.studio .lrow { touch-action: pan-y; }
+.studio .lrow.armed { transform: scale(1.04); box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 0 0 1.5px rgba(255,255,255,.7); }
+.lrow .badges .tapshield { display: grid; place-items: center; padding: 6px; margin: -6px; cursor: pointer; }
+.lrow .badges .tapshield img.pic { width: 18px; height: 22px; object-fit: contain; }
+/* lit within (inner shield: the glow is in the picture itself) or lit around (outer shield) */
+.lrow .badges .tapshield.in img.pic { filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+/* the outer light is in the picture, with room around it: drawn larger, in the same place */
+.lrow .badges .tapshield.out img.pic { width: 26px; height: 30px; margin: -4px; filter: none; }

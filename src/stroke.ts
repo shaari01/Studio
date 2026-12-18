@@ -3,6 +3,7 @@ import { Brush, getTip, getGrain, softTip, knifeRelief, PenOpts } from './brushe
 import { LivePath, fitStroke, smoothAmount, SPt } from './smooth';
 import { RibbonWalker, ribbonTex, ribbonPreview } from './ribbon';
 import { Doc, Layer, History, pixelCmd } from './doc';
+import type { Shield } from './shield';
 import { RGB, rgbStr, clamp, lerp, makeCanvas, ctx2d, Rect, emptyRect, rectUnionPt, clipRect, rectUnion, rgbToHsv, hsvToRgb, rng } from './util';
 
 export type Tool = 'pen' | 'brush' | 'paint' | 'knife' | 'airbrush' | 'sponge' | 'pastel' | 'charcoal' | 'marker' | 'smudge' | 'eraser' | 'cutter' | 'ruler';
@@ -382,6 +383,9 @@ export class StrokeEngine {
   private sampler: Sampler | null = null;
   private ribbon = false;
   private final = false;
+  /** The shield in force for this stroke, if any: only what it leaves open is touched. */
+  private shield: Shield | null = null;
+  private pk: HTMLCanvasElement | null = null;
 
   constructor(private doc: Doc, private history: History) {
     this.pre = makeCanvas(doc.w, doc.h); this.preCtx = ctx2d(this.pre);
@@ -392,8 +396,9 @@ export class StrokeEngine {
     this.pre.height = this.buf.height = this.doc.h;
   }
 
-  begin(layer: Layer, tool: Tool, brush: Brush, st: StrokeSettings, color: RGB, viewScale: number, isPen: boolean) {
+  begin(layer: Layer, tool: Tool, brush: Brush, st: StrokeSettings, color: RGB, viewScale: number, isPen: boolean, shield: Shield | null = null) {
     this.active = true;
+    this.shield = tool === 'cutter' ? null : shield;
     this.layer = layer; this.tool = tool; this.brush = brush; this.st = st; this.color = color; this.opacity = st.opacity;
     this.isPen = isPen; this.viewScale = viewScale;
     this.total = emptyRect(); this.raw = []; this.cutPts = [];
@@ -507,6 +512,7 @@ export class StrokeEngine {
   flush() {
     if (!this.layer || this.tool === 'cutter') return;
     if (this.tool === 'smudge') {
+      if (this.shield) { const r = clipRect(this.painter.dirty, this.doc.w, this.doc.h); if (r) this.shield.restoreGuarded(this.layer, this.pre, r); }
       rectUnion(this.total, this.painter.dirty); this.painter.dirty = emptyRect();
       return;
     }
@@ -538,7 +544,15 @@ export class StrokeEngine {
       kg.globalCompositeOperation = 'copy'; kg.drawImage(this.buf, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
       kg.globalCompositeOperation = 'source-over';
       impasto(k, r.w, r.h, relief);
+      if (this.shield) this.shield.keepOpen(kg, r);
       g.drawImage(k, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h);
+    } else if (this.shield) {
+      // only what the shield leaves open reaches the layer (paint, stamps and rubbing out alike)
+      const t = this.shield.scratch(r.w, r.h), tg = ctx2d(t);
+      tg.globalCompositeOperation = 'copy'; tg.drawImage(this.buf, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      tg.globalCompositeOperation = 'source-over';
+      this.shield.keepOpen(tg, r);
+      g.drawImage(t, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h);
     } else g.drawImage(this.buf, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
     g.restore();
   }
@@ -555,7 +569,7 @@ export class StrokeEngine {
     // replace the painter's stamping with a smudge operation
     (this.painter as any).dab = function (x: number, y: number, s: number, alpha: number, dir: number) {
       const ox = Math.round(x - D / 2), oy = Math.round(y - D / 2);
-      if (first) { sb.drawImage(layer.canvas, ox, oy, D, D, 0, 0, D, D); first = false; return; }
+      if (first) { self.pickUp(sb, ox, oy, D); first = false; return; }
       const tip = getTip(brush.tip, s);
       const res = tip.width, sc = Math.min(s, D / 1.45) / res;
       st.globalCompositeOperation = 'copy'; st.globalAlpha = 1;
@@ -573,7 +587,7 @@ export class StrokeEngine {
       sb.globalCompositeOperation = 'destination-out';
       sb.fillStyle = `rgba(0,0,0,${pick * 0.45})`; sb.fillRect(0, 0, D, D);
       sb.globalCompositeOperation = 'source-over'; sb.globalAlpha = pick;
-      sb.drawImage(layer.canvas, ox, oy, D, D, 0, 0, D, D);
+      self.pickUp(sb, ox, oy, D);
       sb.globalAlpha = 1;
       rectUnionPt(this.dirty, x, y, D / 2 + 1);
     };
@@ -581,7 +595,19 @@ export class StrokeEngine {
     const b2 = { ...brush, spacing: Math.min(brush.spacing, 0.08), count: 1, scatter: 0 };
     this.walker = new DabWalker(this.painter, b2, size, 1, this.isPen, 1);
   }
+  /** The blender picks up what lies under it; behind a shield, only what lies on the open side. */
+  private pickUp(sb: CanvasRenderingContext2D, ox: number, oy: number, D: number) {
+    const L = this.layer!;
+    if (!this.shield) { sb.drawImage(L.canvas, ox, oy, D, D, 0, 0, D, D); return; }
+    if (!this.pk || this.pk.width !== D) this.pk = makeCanvas(D, D);
+    const pg = ctx2d(this.pk);
+    pg.globalCompositeOperation = 'copy'; pg.drawImage(L.canvas, ox, oy, D, D, 0, 0, D, D);
+    pg.globalCompositeOperation = 'source-over';
+    this.shield.keepOpen(pg, { x: ox, y: oy, w: D, h: D });
+    sb.drawImage(this.pk, 0, 0);
+  }
   private cleanupSmudge() {
+    if (this.pk) { this.pk.width = this.pk.height = 1; this.pk = null; }
     if (this.smBuf) { this.smBuf.width = this.smBuf.height = 1; this.smTmp!.width = this.smTmp!.height = 1; this.smBuf = this.smTmp = null; }
   }
 }

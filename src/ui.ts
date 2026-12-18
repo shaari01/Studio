@@ -9,7 +9,7 @@ import * as I from './icons';
 import { tintAll, cupWithTool } from './tint';
 import { preloadRibbons, ribbonReady } from './ribbon';
 import { SHAPES, BASIC_SHAPES, ShapeKind, isLine } from './shapes';
-import { modifiers } from './mods';
+import { modifiers, wasModifier } from './mods';
 import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
 import { renderObj } from './free';
 import { makePng, makeJpg, makePsd, makePdf, deliver, saveToDevice, canShareFile } from './exporter';
@@ -1088,6 +1088,13 @@ export class UI {
         badges.append(eye);
       }
       if (l.locked) badges.insertAdjacentHTML('beforeend', I.iconLock(true));
+      if (STUDIO && this.app.shield?.layer === l) {
+        // the shield: lit within when it guards the inside, lit around when it guards the outside; a tap lifts it
+        const inner = this.app.shield.mode === 'in';
+        const sh = el('span', 'tapshield' + (inner ? ' in' : ' out'), I.pic(inner ? 'shield-in' : 'shield-out'));
+        onTap(sh, () => this.app.clearShield());
+        badges.append(sh);
+      }
       if (l.name) { const nm = el('span', 'lname'); nm.textContent = l.name; row.append(nm); }
       row.append(badges);
       if (STUDIO && !this.held) {
@@ -1124,58 +1131,128 @@ export class UI {
   }
   private rowEvents(row: HTMLElement, l: Layer) {
     const app = this.app, doc = app.doc;
-    let y0 = 0, dragging = false, id = -1, moved = false, shift = false;
+    let x0 = 0, y0 = 0, dragging = false, id = -1, shift = false, armed = false, timer = 0;
+    const disarm = () => { clearTimeout(timer); armed = false; row.classList.remove('armed'); };
     row.addEventListener('pointerdown', (e) => {
-      e.stopPropagation(); y0 = e.clientY; dragging = false; moved = false; id = e.pointerId;
+      e.stopPropagation();
+      if (id !== -1) return;
+      x0 = e.clientX; y0 = e.clientY; dragging = false; armed = false; id = e.pointerId;
       shift = modifiers([e.pointerId]).shift;
-      row.setPointerCapture(e.pointerId);
+      if (!STUDIO) { armed = true; row.setPointerCapture(e.pointerId); return; } // Sketch: a drag moves the layer at once
+      // Studio: a swipe scrolls the list; only a finger held a moment on a layer picks it up to move it
+      if (this.held) return;
+      const pid = e.pointerId;
+      timer = window.setTimeout(() => {
+        if (id !== pid || wasModifier(pid)) return;
+        armed = true; row.classList.add('armed');
+        try { row.setPointerCapture(pid); } catch { /* the finger already left */ }
+      }, 380);
     });
+    // once a layer is picked up the list must not scroll under it
+    if (STUDIO) row.addEventListener('touchmove', (e) => { if (armed || dragging) e.preventDefault(); }, { passive: false });
     row.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== id || !row.hasPointerCapture(id)) return;
+      if (e.pointerId !== id) return;
       const dy = e.clientY - y0;
-      if (!dragging && Math.abs(dy) > 8 && !this.held) { dragging = true; moved = true; row.classList.add('drag'); }
+      if (!armed) { if (Math.hypot(e.clientX - x0, dy) > 10) clearTimeout(timer); return; }
+      // the held finger served as Shift for a tap on another layer: it is not moving this one
+      if (STUDIO && !dragging && wasModifier(id)) { disarm(); return; }
+      if (!dragging && Math.abs(dy) > 8 && !this.held) { dragging = true; row.classList.add('drag'); }
       if (dragging) row.style.transform = `translateY(${dy}px)`;
     });
-    const end = (e: PointerEvent) => {
+    const end = (e: PointerEvent, cancel: boolean) => {
       if (e.pointerId !== id) return;
       id = -1;
-      if (!moved) {
-        app.endResize();
-        const i = doc.indexOf(l);
-        // watching only: the list shows the layers, a tap changes nothing
-        if (STUDIO && this.held) { this.app.flashIcon('lock'); return; }
-        if (STUDIO) {
-          // the chosen layer shows its frame; with a Shift finger on the glass it joins the selection
-          if ((shift || modifiers([e.pointerId]).shift) && app.float) { this.menuFor = null; app.startFloat(i, true); return; }
-          // a second tap on the chosen layer opens its menu (eye, lock, copy, bin) — hidden layers too
-          const was = doc.active === i;
-          if (was && (app.floatHas(l) || !l.visible || l.locked)) this.menuFor = this.menuFor === l || this.held ? null : l;
-          else if (l.visible && !l.locked) {
-            this.menuFor = null; app.startFloat(i);
-            // an empty layer has nothing to frame: a second tap opens its menu all the same
-            if (!app.floatHas(l)) { doc.active = i; if (was && !this.held) this.menuFor = l; }
-          } else { app.commitFloat(); doc.active = i; this.menuFor = this.held ? null : l; }
-          this.refreshLayers();
-          return;
-        }
-        app.commitFloat();
-        if (doc.active === i) this.menuFor = this.menuFor === l ? null : l;
-        else { doc.active = i; this.menuFor = null; }
-        this.refreshLayers();
+      disarm();
+      if (dragging) {
+        // drop: count rows whose centre lies above the dragged row's centre
+        dragging = false;
+        const rect = row.getBoundingClientRect(), cy = rect.top + rect.height / 2;
+        const rows = [...this.llist.querySelectorAll('.lrow:not(.bg)')].filter((r) => r !== row);
+        let above = 0;
+        for (const r of rows) { const b = r.getBoundingClientRect(); if (b.top + b.height / 2 < cy) above++; }
+        const from = doc.indexOf(l), to = clamp(doc.layers.length - 1 - above, 0, doc.layers.length - 1);
+        row.classList.remove('drag'); row.style.transform = '';
+        if (from !== to) this.moveLayer(from, to);
+        else this.refreshLayers();
         return;
       }
-      // drop: count rows whose centre lies above the dragged row's centre
-      const rect = row.getBoundingClientRect(), cy = rect.top + rect.height / 2;
-      const rows = [...this.llist.querySelectorAll('.lrow:not(.bg)')].filter((r) => r !== row);
-      let above = 0;
-      for (const r of rows) { const b = r.getBoundingClientRect(); if (b.top + b.height / 2 < cy) above++; }
-      const from = doc.indexOf(l), to = clamp(doc.layers.length - 1 - above, 0, doc.layers.length - 1);
-      row.classList.remove('drag'); row.style.transform = '';
-      if (from !== to) this.moveLayer(from, to);
-      else this.refreshLayers();
+      // the list was scrolled, or the finger only held another tap's Shift: no tap
+      if (cancel || Math.hypot(e.clientX - x0, e.clientY - y0) > 12) return;
+      if (STUDIO && wasModifier(e.pointerId)) return;
+      this.rowTap(l, shift || modifiers([e.pointerId]).shift);
     };
-    row.addEventListener('pointerup', end);
-    row.addEventListener('pointercancel', end);
+    row.addEventListener('pointerup', (e) => end(e, false));
+    row.addEventListener('pointercancel', (e) => end(e, true));
+  }
+  /** Taps counted on one layer: two put on an inner shield, three an outer one. */
+  private tapSeq: { l: Layer; n: number; t: number; timer: number; pending?: () => void } | null = null;
+  private static TAP_GAP = 300;
+  private rowTap(l: Layer, shiftTap: boolean) {
+    const app = this.app, doc = app.doc;
+    if (doc.indexOf(l) < 0) return;
+    app.endResize();
+    // watching only: the list shows the layers, a tap changes nothing
+    if (STUDIO && this.held) { this.app.flashIcon('lock'); return; }
+    if (!STUDIO) {
+      const i = doc.indexOf(l);
+      app.commitFloat();
+      if (doc.active === i) this.menuFor = this.menuFor === l ? null : l;
+      else { doc.active = i; this.menuFor = null; }
+      this.refreshLayers();
+      return;
+    }
+    // the chosen layer shows its frame; with a Shift finger on the glass it joins the selection
+    if (shiftTap && app.float) { this.flushTaps(); this.menuFor = null; app.startFloat(doc.indexOf(l), true); return; }
+    const now = performance.now(), q = this.tapSeq;
+    if (q && q.l === l && now - q.t < UI.TAP_GAP) {
+      // another tap on the same layer: no menu; the count decides the shield
+      clearTimeout(q.timer); q.pending = undefined; q.n++; q.t = now;
+      if (q.n >= 3) { this.tapSeq = null; this.putShield(l, 'out'); return; }
+      q.timer = window.setTimeout(() => { this.tapSeq = null; this.putShield(l, 'in'); }, UI.TAP_GAP);
+      return;
+    }
+    this.flushTaps();
+    const act = () => this.selectTap(l);
+    if (doc.active === doc.indexOf(l)) {
+      // a tap on the chosen layer opens its menu: it waits a breath, in case more taps follow
+      const seq = { l, n: 1, t: now, timer: 0, pending: act as (() => void) | undefined };
+      seq.timer = window.setTimeout(() => { if (this.tapSeq === seq) this.tapSeq = null; seq.pending?.(); }, UI.TAP_GAP);
+      this.tapSeq = seq;
+    } else {
+      // choosing another layer happens at once
+      act();
+      this.tapSeq = { l, n: 1, t: now, timer: 0 };
+    }
+  }
+  /** A tap still waiting (a menu to open) is done now, before anything else. */
+  private flushTaps() {
+    const q = this.tapSeq;
+    if (!q) return;
+    this.tapSeq = null; clearTimeout(q.timer);
+    q.pending?.();
+  }
+  /** One tap on a layer (Studio): choose it and show its frame; on the chosen layer, open its menu. */
+  private selectTap(l: Layer) {
+    const app = this.app, doc = app.doc, i = doc.indexOf(l);
+    if (i < 0) return;
+    // a second tap on the chosen layer opens its menu (eye, lock, copy, bin) — hidden layers too
+    const was = doc.active === i;
+    if (was && (app.floatHas(l) || !l.visible || l.locked)) this.menuFor = this.menuFor === l || this.held ? null : l;
+    else if (l.visible && !l.locked) {
+      this.menuFor = null; app.startFloat(i);
+      // an empty layer has nothing to frame: a second tap opens its menu all the same
+      if (!app.floatHas(l)) { doc.active = i; if (was && !this.held) this.menuFor = l; }
+    } else { app.commitFloat(); doc.active = i; this.menuFor = this.held ? null : l; }
+    this.refreshLayers();
+  }
+  /** Shield a layer's shapes: the inside (`in`) or all around them (`out`). An empty layer has nothing to shield. */
+  private putShield(l: Layer, mode: 'in' | 'out') {
+    const app = this.app;
+    if (app.doc.indexOf(l) < 0) return;
+    if (!app.contentBox(l)) { this.note('shield: empty layer'); return; }
+    this.menuFor = null;
+    app.setShield(l, mode);
+    this.refreshLayers();
   }
   private renameFor: Layer | null = null;
   private renameFocus = false;
