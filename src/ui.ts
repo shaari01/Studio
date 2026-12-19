@@ -67,7 +67,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); this.root.classList.toggle('wide', innerWidth > innerHeight); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -134,6 +134,11 @@ export class UI {
    *  stylesheet shows one. */
   private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
   private longBtns: Partial<Record<Tool, HTMLButtonElement>> = {};
+  /** Length ÷ height of each painted tool: every tool is shown as long as the others, and its row is as tall as it needs. */
+  private static readonly ASPECT: Partial<Record<Tool, number>> = {
+    pen: 4.84, brush: 6.07, marker: 5.42, pastel: 5.26, paint: 4.59, knife: 4.9, airbrush: 2.27, charcoal: 5.42,
+    smudge: 5.87, cutter: 4.02, ruler: 4.42,
+  };
   /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
   private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t).replace('class="pic"', `class="pic" data-plain="${t}"`) : I.tpic(t); }
   private buildDock() {
@@ -168,16 +173,19 @@ export class UI {
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       b.classList.add('t-' + t);
+      b.style.setProperty('--asp', String(UI.ASPECT[t] ?? 5));
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
       (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
     }
     g.append(pair);
+    // on a screen on its side: the long sponge between the charcoal and the stump, the long eraser last
     for (const t of ['eraser', 'sponge'] as Tool[]) {
       const b = btn(t === 'sponge' ? I.tpic('sponge-long') : I.pic('eraser-long').replace('class="pic"', 'class="pic" data-plain="eraser-long"'), 'long t-' + t);
+      b.style.setProperty('--asp', t === 'sponge' ? '3.13' : '4.4');
       onTap(b, () => this.chooseTool(t));
       this.longBtns[t] = b;
-      g.append(b);
+      if (t === 'sponge') this.toolBtns.charcoal.after(b); else g.append(b);
     }
     addEventListener('resize', () => { this.placeToolPanel(); this.fitToolGrid(); });
     loadStamps();
@@ -243,9 +251,10 @@ export class UI {
     // dock, thirteen rows, the airbrush a little taller; upright, half the height
     const wide = innerWidth > innerHeight;
     this.root.classList.toggle('wide', wide);
-    const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
-    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 13.6))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
-    if (wide) st.setProperty('--listh', Math.round(avail) + 'px'); else st.removeProperty('--listh');
+    // upright or on its side, the tools and their list reach up almost to the top of the screen: no empty band above
+    const avail = z(r.top) - 18;
+    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 15))) : Math.max(24, Math.min(52, Math.floor(avail / 12.8)));
+    st.setProperty('--listh', Math.round(avail) + 'px');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
     // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
@@ -802,14 +811,17 @@ export class UI {
       const W = Math.round(pc.clientWidth || Math.max(160, this.brushes.clientWidth - 24) || 240);
       if (pc.width !== W * dpr || pc.height !== H * dpr) { pc.width = W * dpr; pc.height = H * dpr; }
     };
-    // the sample stroke joins the organic and the geometric: a sharp angled tick, then one even arch
+    // the sample stroke is the artist's own wave (~), traced from his drawing (art/icons-v3/pen-wave.png): the pen
+    // draws it as set, so its angle and breadth show in the swell and the thin ends
+    const WAVE = [[0, .764], [.062, .608], [.125, .495], [.187, .429], [.249, .395], [.313, .389], [.375, .407], [.438, .436],
+      [.5, .477], [.562, .52], [.625, .561], [.687, .59], [.749, .603], [.813, .591], [.875, .552], [.938, .473], [1, .353]];
     const sample = (t: number) => {
-      const A = { x: 0.01, y: 0.2 }, B = { x: 0.16, y: 0.94 }, C = { x: 0.31, y: 0.42 };
-      if (t < 0.18) { const u = t / 0.18; return { x: A.x + (B.x - A.x) * u, y: A.y + (B.y - A.y) * u }; }
-      if (t < 0.34) { const u = (t - 0.18) / 0.16; return { x: B.x + (C.x - B.x) * u, y: B.y + (C.y - B.y) * u }; }
-      const u = (t - 0.34) / 0.66, v = 1 - u;
-      const P1 = { x: 0.42, y: 0.1 }, P2 = { x: 0.74, y: -0.04 }, D = { x: 0.97, y: 0.9 };
-      return { x: v * v * v * C.x + 3 * v * v * u * P1.x + 3 * v * u * u * P2.x + u * u * u * D.x, y: v * v * v * C.y + 3 * v * v * u * P1.y + 3 * v * u * u * P2.y + u * u * u * D.y };
+      // Catmull-Rom through the traced points
+      const n = WAVE.length - 1, f = Math.min(n - 1e-9, t * n), i = Math.floor(f), u = f - i;
+      const P = (k: number) => WAVE[Math.max(0, Math.min(n, k))];
+      const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+      const cr = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
+      return { x: cr(p0[0], p1[0], p2[0], p3[0]), y: (cr(p0[1], p1[1], p2[1], p3[1]) - 0.35) / 0.42 };
     };
     const draw = () => {
       fitPrev();

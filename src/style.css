@@ -333,12 +333,13 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 #toolgrid.open { display: flex; flex-direction: column; align-items: stretch; gap: 0; direction: ltr; }
 #toolgrid.open.aside { display: none; }
 #toolgrid .ib { --btn: var(--rowh); width: 100%; height: var(--rowh); flex: none; }
-#toolgrid .ib :is(img, canvas).pic { width: 92%; height: calc(var(--rowh) - 4px); object-fit: contain;
+/* every tool as long as the rest (92% of the column); a row is as tall as its tool needs, never less than --rowh */
+#toolgrid > .ib { height: max(var(--rowh), calc(var(--colw) * .92 / var(--asp, 5) + 6px)); }
+#toolgrid .ib :is(img, canvas).pic { width: 92%; height: calc(100% - 4px); object-fit: contain;
   filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 3px 5px rgba(0,0,0,.18)); }
 #toolgrid .ib.on :is(img, canvas).pic { transform: translateX(-4px) scale(1.06); filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(255,190,70,.95)); }
 /* every tool as long as the others, as in the artist's catalogue: the airbrush, tall with its cup, keeps the same length
    and stands taller than its row */
-#toolgrid .ib.t-airbrush :is(img, canvas).pic { height: calc(var(--rowh) * 1.75); margin: calc(var(--rowh) * -.375) 0; }
 #toolgrid .pair { display: flex; height: calc(var(--rowh) + 6px); flex: none; }
 /* the long eraser and sponge: only on a screen on its side, where the short pair gives way to them */
 #toolgrid .ib.long { display: none; }
@@ -477,7 +478,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #brushes[data-tool="sponge"] .stab { display: flex; }
 
 /* ------------------------------------------------ layers: narrower, lighter, the row tools close together */
-.studio #layers { width: 172px; max-height: min(58vh, calc(100dvh - var(--sat) - var(--sab) - var(--dockh) - 26px)); }
+/* the layers list may reach almost to the top of the screen: no empty band above it */
+/* (--vh is the screen's height in the interface's own units: on a tablet the interface is enlarged, and so would be 100dvh) */
+.studio #layers { width: 172px; max-height: calc(var(--vh, 100dvh) - var(--sat) - var(--sab) - var(--dockh) - 22px); }
 .studio #layers .head .ib { --btn: 34px; --ico: 30px; }
 .studio .lrow { padding: 4px; gap: 5px; background: rgba(98,98,102,.5); }
 .studio .lrow canvas { height: 42px; }
