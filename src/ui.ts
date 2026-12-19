@@ -129,9 +129,11 @@ export class UI {
   private cup!: HTMLButtonElement;
   private toolGrid = el('div', 'panel');
   private shapeGrid = el('div', 'shapegrid');
-  /** The tools column, top to bottom, every one on a row of its own (the eraser and the sponge are as long as the rest,
-   *  as in the artist's catalogue). */
-  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'eraser', 'sponge'];
+  /** The tools column, top to bottom. Upright the sponge and the eraser share its last row; on a screen on its side
+   *  they are as long as the rest, each on a row of its own (the artist's catalogue): both forms are built, the
+   *  stylesheet shows one. */
+  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
+  private longBtns: Partial<Record<Tool, HTMLButtonElement>> = {};
   /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
   private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t).replace('class="pic"', `class="pic" data-plain="${t}"`) : I.tpic(t); }
   private buildDock() {
@@ -162,11 +164,19 @@ export class UI {
     this.hideable(d, 'down', 'dock');
 
     const g = this.toolGrid; g.id = 'toolgrid';
+    const pair = el('div', 'pair');
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       b.classList.add('t-' + t);
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
+      (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
+    }
+    g.append(pair);
+    for (const t of ['eraser', 'sponge'] as Tool[]) {
+      const b = btn(t === 'sponge' ? I.tpic('sponge-long') : I.pic('eraser-long').replace('class="pic"', 'class="pic" data-plain="eraser-long"'), 'long t-' + t);
+      onTap(b, () => this.chooseTool(t));
+      this.longBtns[t] = b;
       g.append(b);
     }
     addEventListener('resize', () => { this.placeToolPanel(); this.fitToolGrid(); });
@@ -229,12 +239,12 @@ export class UI {
   private placeToolPanel() {
     if (!this.cup) return;
     const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    // a tablet on its side: the tools and their list reach from the top of the screen down to the dock; otherwise half
-    // the height, as on the phone (thirteen rows, the airbrush a little taller)
-    const wide = K > 1 && innerWidth > innerHeight;
+    // a screen on its side (phone or tablet): the tools and their list reach from the top of the screen down to the
+    // dock, thirteen rows, the airbrush a little taller; upright, half the height
+    const wide = innerWidth > innerHeight;
     this.root.classList.toggle('wide', wide);
     const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
-    const colw = 90, rowh = wide ? Math.max(24, Math.min(44, Math.floor(avail / 13.6))) : Math.max(24, Math.min(34, Math.floor(avail / 13)));
+    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 13.6))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
     if (wide) st.setProperty('--listh', Math.round(avail) + 'px'); else st.removeProperty('--listh');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
@@ -352,6 +362,7 @@ export class UI {
     if (STUDIO) {
       this.refreshCup(); this.refreshDock();
       for (const t of UI.STUDIO_TOOLS) this.toolBtns[t].classList.toggle('on', !app.idle && t === app.tool);
+      for (const [t, b] of Object.entries(this.longBtns)) b!.classList.toggle('on', !app.idle && t === app.tool);
     }
     this.refreshPads();
     if (this.brushes.classList.contains('open')) this.fillOptions();
@@ -1295,6 +1306,8 @@ export class UI {
       if (doc.active === -1) { this.menuFor = this.menuFor === 'bg' ? null : 'bg'; }
       else { doc.active = -1; this.menuFor = 'bg'; this.app.startResize(); }
       this.refreshLayers();
+      // its buttons are the list's last row: on a short list (a phone on its side) they are scrolled into sight
+      if (this.menuFor === 'bg') this.llist.scrollTop = this.llist.scrollHeight;
     });
     this.llist.append(bg);
     if (this.menuFor === 'bg') this.llist.append(this.bgMenu()); else this.bgMenuBorn = 0;

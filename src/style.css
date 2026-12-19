@@ -340,6 +340,10 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
    and stands taller than its row */
 #toolgrid .ib.t-airbrush :is(img, canvas).pic { height: calc(var(--rowh) * 1.75); margin: calc(var(--rowh) * -.375) 0; }
 #toolgrid .pair { display: flex; height: calc(var(--rowh) + 6px); flex: none; }
+/* the long eraser and sponge: only on a screen on its side, where the short pair gives way to them */
+#toolgrid .ib.long { display: none; }
+.wide #toolgrid .ib.long { display: grid; }
+.wide #toolgrid .pair { display: none; }
 #toolgrid .pair .ib { width: 50%; height: 100%; }
 #toolgrid .pair .ib :is(img, canvas).pic { width: 94%; height: 94%; }
 .studio #brushes { left: calc(var(--colx) + var(--colw) + 6px); right: calc(var(--sar) + 6px); width: auto; padding: 0; gap: 4px; max-height: var(--listh); }
@@ -599,14 +603,14 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 /* the list scrolls, and a scrolling box cuts whatever passes its edges: it reaches a little beyond its rows all round
    (without moving them), so their shadows and the glow of the chosen one show whole */
 .studio .llist { padding: 6px 12px 14px; margin: -6px -12px -14px; }
-/* each layer's own colour, as the artist drew it: a near-white see-through row with the faintest wash of its colour,
-   a fine line of it round the row, and the three dots in it */
-.studio .lrow:not(.bg) { background-color: rgba(255,255,255,.5);
-  background-image: linear-gradient(hsla(var(--tag), 70%, 55%, .07), hsla(var(--tag), 70%, 55%, .07));
-  box-shadow: inset 0 0 0 1px hsla(var(--tag), 45%, 62%, .42), 0 1px 3px rgba(0,0,0,.06); }
-.studio .lrow:not(.bg) .ldots svg { fill: hsla(var(--tag), 30%, 52%, .85); }
-.studio .lrow:not(.bg) .lname { color: #3a3a40; text-shadow: none; }
-/* the chosen one: its colour a little deeper, its line clear */
-.studio .lrow.sel:not(.bg) { background-color: rgba(255,255,255,.62);
-  background-image: linear-gradient(hsla(var(--tag), 75%, 55%, .13), hsla(var(--tag), 75%, 55%, .13));
-  box-shadow: inset 0 0 0 2px hsla(var(--tag), 60%, 52%, .9), 0 2px 8px rgba(0,0,0,.14); }
+/* each layer's own colour, as the artist set it: the row about 80% see-through (white at 20%), the colour at 5%,
+   a fine faint line of it round the row, and the three dots in it */
+.studio .lrow:not(.bg) { background-color: rgba(255,255,255,.2);
+  background-image: linear-gradient(hsla(var(--tag), 70%, 55%, .05), hsla(var(--tag), 70%, 55%, .05));
+  box-shadow: inset 0 0 0 1px hsla(var(--tag), 40%, 60%, .3), 0 1px 3px rgba(0,0,0,.05); }
+.studio .lrow:not(.bg) .ldots svg { fill: hsla(var(--tag), 30%, 52%, .75); }
+.studio .lrow:not(.bg) .lname { color: #3a3a40; text-shadow: 0 0 3px rgba(255,255,255,.9); }
+/* the chosen one: its colour at 10% and its line clear */
+.studio .lrow.sel:not(.bg) { background-color: rgba(255,255,255,.3);
+  background-image: linear-gradient(hsla(var(--tag), 75%, 55%, .1), hsla(var(--tag), 75%, 55%, .1));
+  box-shadow: inset 0 0 0 1.5px hsla(var(--tag), 55%, 52%, .75), 0 2px 6px rgba(0,0,0,.1); }
