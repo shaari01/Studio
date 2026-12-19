@@ -3,7 +3,7 @@
 // select it and tap T again to change its words or font; pick a colour while it is selected to recolour it.
 import type { App } from './app';
 import { Layer } from './doc';
-import { RGB, rgbStr, makeCanvas, ctx2d } from './util';
+import { RGB, rgbStr, makeCanvas, ctx2d, uiScale } from './util';
 import * as I from './icons';
 
 export interface TextSpec {
@@ -105,7 +105,10 @@ export function editText(app: App, layer: Layer | null) {
   const old = layer?.text;
   let font = old?.font ?? 0;
   const color = old?.color ?? { ...app.color };
-  const fsScreen = old ? old.fs * app.view.s * Math.hypot(old.m[0], old.m[1]) : 34;
+  // the words' size on the screen; the editor sits in the interface, drawn K times larger on a tablet, so it is
+  // given that size divided by K and shows the words exactly as they will stand on the paper
+  const K = uiScale.k;
+  const fsScreen = old ? old.fs * app.view.s * Math.hypot(old.m[0], old.m[1]) : 34 * K, fsUi = fsScreen / K;
 
   const ui = document.getElementById('ui')!;
   const scrim = el('div', 'tscrim');
@@ -113,7 +116,7 @@ export function editText(app: App, layer: Layer | null) {
   const box = el('div', 'tbox');
   const ta = el('textarea') as HTMLTextAreaElement;
   ta.dir = 'auto'; ta.rows = 1; ta.value = old?.s ?? ''; ta.spellcheck = false;
-  ta.style.color = rgbStr(color); ta.style.fontSize = fsScreen + 'px';
+  ta.style.color = rgbStr(color); ta.style.fontSize = fsUi + 'px';
   box.append(ta);
   const bar = el('div', 'tbar');
   const yes = el('button', 'ib'); yes.innerHTML = I.iconCheck();
@@ -138,7 +141,7 @@ export function editText(app: App, layer: Layer | null) {
   let hid = false;
   if (layer && old) {
     const p = app.view.toScreen(old.m[4], old.m[5]);
-    wrap.style.top = Math.max(8, Math.min(innerHeight * 0.32, p.y - 52)) + 'px';
+    wrap.style.top = Math.max(8, Math.min(innerHeight * 0.32, p.y) / K - 52) + 'px';
     layer.visible = false; hid = true; app.requestRender();
   }
   for (const e of [wrap, scrim]) e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
@@ -147,11 +150,11 @@ export function editText(app: App, layer: Layer | null) {
     ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px';
     const g = ctx2d(makeCanvas(4, 4)); g.font = fontOf(font, fsScreen);
     const w = Math.max(...(ta.value || 'أبجد').split('\n').map((x) => g.measureText(x).width)) + fsScreen * 0.8;
-    ta.style.width = Math.min(innerWidth - 40, Math.max(120, w)) + 'px';
+    ta.style.width = Math.min(innerWidth / K - 40, Math.max(120, w / K)) + 'px';
   };
   const setFont = (i: number) => {
     font = i;
-    ta.style.font = fontOf(i, fsScreen);
+    ta.style.font = fontOf(i, fsUi);
     strip.querySelectorAll('button').forEach((b, j) => b.classList.toggle('sel', j === i));
     ready(i, ta.value).then(fit);
     fit();

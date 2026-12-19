@@ -1,5 +1,6 @@
 // Video and sound placed on a layer (Studio). The layer's pixels are rendered from the media:
-// a video shows its current frame with a play triangle while paused; a sound shows a small play tile.
+// a video shows its current frame (a tap plays and stops it, its time line shows only at a touch); a sound shows a
+// speaker: full in the colour in hand with its waves before it while it plays, only its coloured rim when silent.
 import type { Layer } from './doc';
 
 export type MediaKind = 'video' | 'audio' | 'anim';
@@ -22,19 +23,21 @@ export interface Media {
   frames?: ImageBitmap[]; durs?: number[]; total?: number; frame?: number;
 }
 
-/** The button is clear while touched and a moment after, then fades back. */
+/** A sound's speaker is clear while touched and a moment after, then fades back; a video's time line shows at a
+ *  touch and fades away entirely over 3 seconds. */
 export function soundAlpha(m: Media, now = performance.now()) {
   const t = now - (m.woke ?? -1e9);
+  if (m.kind === 'video') return Math.max(0, 1 - t / 3000);
   if (t < 1600) return 1;
   return Math.max(0.3, 1 - ((t - 1600) / 700) * 0.7);
 }
-/** A video's play button sits in its bottom-left corner, sized to the picture. */
+/** The size of a video's controls, from the picture. */
 const vbtn = (m: Media) => Math.max(18, Math.min(m.w, m.h) * 0.11);
-/** Where the finger moves through the media, in its own units: the waves beside a sound's button, the time line along a video's foot. */
+/** Where the finger moves through the media, in its own units: the waves beside a sound's speaker, the time line along a video's foot. */
 export function scrubBox(m: Media) {
   if (m.kind === 'video') {
     const b = vbtn(m), pad = b * 0.45;
-    return { x: pad + b * 1.35, y: m.h - pad - b, w: m.w - pad * 2 - b * 1.35, h: b };
+    return { x: pad, y: m.h - pad - b, w: m.w - pad * 2, h: b };
   }
   return { x: m.w * 1.12, y: m.h * 0.12, w: m.w * 3.6, h: m.h * 0.76 };
 }
@@ -202,9 +205,32 @@ export function renderMedia(l: Layer) {
   l.touch();
 }
 
-const triangle = (g: CanvasRenderingContext2D, x: number, y: number, s: number) => {
-  g.beginPath(); g.moveTo(x + s * 0.1, y); g.lineTo(x + s, y + s / 2); g.lineTo(x + s * 0.1, y + s); g.closePath();
-};
+// ---- the speaker (the artist's own drawing): full while it plays, only its rim when silent; coloured by the colour in hand
+const speakers: Partial<Record<'on' | 'off', HTMLImageElement>> = {};
+/** Resolves once both speaker pictures are in, so sounds already on the paper can be drawn again with them. */
+export const speakersReady: Promise<void> = typeof Image === 'undefined' ? Promise.resolve() : Promise.all((['on', 'off'] as const).map((k) => new Promise<void>((res) => {
+  const im = new Image();
+  im.onload = () => { speakers[k] = im; res(); };
+  im.onerror = () => res();
+  im.src = `ui/speaker-${k}.webp`;
+}))).then(() => {});
+const tinted = new Map<string, HTMLCanvasElement>();
+function speaker(on: boolean, c: { r: number; g: number; b: number }) {
+  const im = speakers[on ? 'on' : 'off'];
+  if (!im) return null;
+  const key = (on ? 'on' : 'off') + c.r + ',' + c.g + ',' + c.b;
+  let cv = tinted.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const x = cv.getContext('2d')!;
+    x.drawImage(im, 0, 0);
+    // the drawing's own shading of light and dark stays in its alpha; the colour takes its place
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = `rgb(${c.r},${c.g},${c.b})`; x.fillRect(0, 0, cv.width, cv.height);
+    if (tinted.size > 24) tinted.clear();
+    tinted.set(key, cv);
+  }
+  return cv;
+}
 /** Draw the media in its own units on g (already placed by m.m). `live`: as on screen, with the moving parts. */
 export function drawMedia(g: CanvasRenderingContext2D, m: Media, now = performance.now(), live = true) {
   const w = m.w, h = m.h, A = g.globalAlpha;
@@ -224,17 +250,24 @@ export function drawMedia(g: CanvasRenderingContext2D, m: Media, now = performan
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
     try { g.drawImage(m.el as HTMLVideoElement, 0, 0, w, h); } catch { /* not decodable yet */ }
   }
-  // a play triangle on nothing; while playing, its waves (sound) or time line (video) run beside it, in the same colour and lightness
   g.globalAlpha = A * a;
-  let bx: number, by: number, bs: number;
-  if (m.kind === 'video') { bs = vbtn(m); bx = bs * 0.45; by = h - bs * 1.45; }
-  else { bx = w * 0.2; by = h * 0.14; bs = h * 0.72; }
-  g.save();
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = bs * 0.08; g.shadowOffsetY = bs * 0.03;
-  g.fillStyle = c; g.strokeStyle = c; g.lineJoin = 'round'; g.lineWidth = bs * 0.1;
-  triangle(g, bx, by, bs); g.fill(); g.stroke();
-  g.restore();
-  if (on) {
+  let bs: number;
+  if (m.kind === 'video') bs = vbtn(m);
+  else {
+    // a speaker on nothing: playing, it is full and its waves run before it; silent, only its rim, and no waves
+    bs = h * 0.72;
+    const sp = speaker(on, col);
+    if (sp) {
+      // the picture keeps a clear band round the speaker: the speaker itself spans 0.078–0.922 of its height
+      const S = (h * 0.8) / 0.844;
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = S * 0.04; g.shadowOffsetY = S * 0.015;
+      g.drawImage(sp, w * 0.62 - S * 0.5, h * 0.1 - S * 0.078, S, S);
+      g.restore();
+    }
+  }
+  // a video's time line shows at a touch, playing or not; a sound's waves only while it plays
+  if (m.kind === 'video' ? a > 0.004 : on) {
     const r = scrubBox(m), t = (m.el.currentTime || 0) / (m.el.duration || 1);
     g.fillStyle = c;
     g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = bs * 0.06;

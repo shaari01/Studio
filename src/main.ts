@@ -3,18 +3,8 @@ import { Doc } from './doc';
 import { App } from './app';
 import { UI } from './ui';
 import { loadDoc } from './storage';
-import { isTouchDevice, makeCanvas, ctx2d } from './util';
+import { makeCanvas, ctx2d, defaultSize } from './util';
 import { STUDIO } from './config';
-
-function defaultSize() {
-  // the visible screen area at native resolution, so the paper fills the screen
-  const dpr = Math.min(3, devicePixelRatio || 1);
-  const w = innerWidth, h = innerHeight;
-  const cap = isTouchDevice() ? 4096 : 6000;
-  let W = Math.round(w * dpr), H = Math.round(h * dpr);
-  const k = Math.min(1, cap / Math.max(W, H));
-  return { w: Math.round(W * k), h: Math.round(H * k) };
-}
 
 /** True when no layer holds anything (checked on a small copy). */
 function isBlank(doc: Doc) {

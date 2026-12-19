@@ -4,12 +4,12 @@ import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, TOOL_GROUPS, fam } fr
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
-import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame } from './media';
+import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame, disposeMedia, speakersReady } from './media';
 import { renderText } from './text';
 import { freeOf, freeBox, offPaper, hitFree, renderObj } from './free';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
-import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr } from './util';
+import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr, defaultSize, uiScale } from './util';
 import { P, boxCorners, isAffine, affineOf, drawQuad, inQuad } from './warp';
 import { modifiers, wasModifier, markModifier, heldIds } from './mods';
 import { ShapeKind, shapeBox, lineEnds, tracePath, isLine, linePoints, lineDash, shapePaths } from './shapes';
@@ -117,6 +117,8 @@ export class App {
     this.history.onChange = () => { this.dirtySave = true; };
     this.resize();
     this.view.fit(this.vw, this.vh, doc.w, doc.h, 1);
+    // sounds already on the paper are drawn again once the speaker pictures are in
+    speakersReady.then(() => { for (const l of this.doc.layers) if (l.media?.kind === 'audio') renderMedia(l); this.requestRender(); });
     addEventListener('resize', () => { this.resize(); this.requestRender(); });
     this.bindInput();
     this.loop();
@@ -175,6 +177,7 @@ export class App {
       this.dirtyRender = false;
       composite(this.g, this.doc, this.view, this.dpr, this.vw, this.vh, this.floatLayer(), still);
       this.drawVeil();
+      this.drawGuides();
       this.drawOverlays();
     }
     requestAnimationFrame(this.loop);
@@ -221,6 +224,104 @@ export class App {
     s.drawVeil(g, this.doc.w, this.doc.h);
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
+  // ---------------------------------------------------------------- guides (Studio)
+  /** 0: none; 1: the two middle lines, upright and across; 2: a grid of squares. Drawn on a glass of their own:
+   *  never saved, never filmed, never in the undo steps. */
+  guides = 0;
+  private guidesEl: HTMLCanvasElement | null = null;
+  setGuides(n: number) {
+    this.guides = n;
+    if (!n && this.guidesEl) { this.guidesEl.width = this.guidesEl.height = 1; this.guidesEl.remove(); this.guidesEl = null; }
+    this.requestRender();
+  }
+  private drawGuides() {
+    if (!this.guides) return;
+    let c = this.guidesEl;
+    if (!c) { c = this.guidesEl = document.createElement('canvas'); c.id = 'guides'; this.canvas.after(c); }
+    if (c.width !== this.canvas.width || c.height !== this.canvas.height) { c.width = this.canvas.width; c.height = this.canvas.height; }
+    const g = ctx2d(c), W = this.doc.w, H = this.doc.h, k = 1 / this.view.s;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(new DOMMatrix([this.dpr, 0, 0, this.dpr, 0, 0]).multiplySelf(this.view.matrix()));
+    const xs: number[] = [W / 2], ys: number[] = [H / 2];
+    if (this.guides === 2) {
+      // squares grown from the middle lines: six across the narrow side
+      const cell = Math.min(W, H) / 6;
+      for (let x = W / 2 - cell; x > 0.5; x -= cell) xs.push(x);
+      for (let x = W / 2 + cell; x < W - 0.5; x += cell) xs.push(x);
+      for (let y = H / 2 - cell; y > 0.5; y -= cell) ys.push(y);
+      for (let y = H / 2 + cell; y < H - 0.5; y += cell) ys.push(y);
+    }
+    const lines = (main: boolean) => {
+      g.beginPath();
+      for (const x of main ? xs.slice(0, 1) : xs.slice(1)) { g.moveTo(x, 0); g.lineTo(x, H); }
+      for (const y of main ? ys.slice(0, 1) : ys.slice(1)) { g.moveTo(0, y); g.lineTo(W, y); }
+    };
+    // a dark line in a light halo: seen on any paper
+    for (const main of [true, false]) {
+      lines(main);
+      g.lineWidth = (main ? 3 : 2.4) * k; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
+      g.lineWidth = (main ? 1.3 : 0.9) * k; g.strokeStyle = main ? 'rgba(30,30,40,.6)' : 'rgba(30,30,40,.4)'; g.stroke();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---------------------------------------------------------------- the broom (Studio)
+  private blankAt = new Map<number, number>();
+  /** Nothing on the layer and nothing brought onto it (checked on a small copy, remembered per version). */
+  isBlankLayer(l: Layer) {
+    if (l.media || l.text || l.obj) return false;
+    if (this.blankAt.get(l.id) === l.version) return true;
+    const c = makeCanvas(64, 64), g = ctx2d(c, { willReadFrequently: true });
+    g.drawImage(l.canvas, 0, 0, 64, 64);
+    const d = g.getImageData(0, 0, 64, 64).data;
+    c.width = c.height = 1;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) return false;
+    this.blankAt.set(l.id, l.version);
+    return true;
+  }
+  /** Nothing left to sweep: a single empty layer. */
+  swept() { const L = this.doc.layers; return L.length === 1 && this.isBlankLayer(L[0]); }
+  /** As when the app was first opened: one empty layer on white paper the size of the screen. */
+  pristine() {
+    const d = this.doc, s = defaultSize();
+    return this.swept() && d.bgColor.toLowerCase() === '#ffffff' && d.bgVisible && d.w === s.w && d.h === s.h;
+  }
+  /** First sweep: every layer goes, one empty layer stays. One step back with two fingers brings them all again. */
+  sweep() {
+    const doc = this.doc;
+    this.commitFloat(); this.clearShield(false); this.waveFor = null;
+    const old = doc.layers.slice(), oa = doc.active;
+    const fresh = new Layer(doc.w, doc.h);
+    const run = () => {
+      for (const l of doc.layers) l.media?.el.pause();
+      doc.layers.splice(0, doc.layers.length, fresh);
+      doc.active = oa < 0 ? -1 : 0; doc.emit('layers'); this.requestRender();
+    };
+    run();
+    this.history.push({
+      bytes: old.length * doc.layerBytes(),
+      undo: () => { fresh.media?.el.pause(); doc.layers.splice(0, doc.layers.length, ...old); doc.active = oa; doc.emit('layers'); this.ui.refreshLayers(); this.requestRender(); },
+      redo: () => { run(); this.ui.refreshLayers(); },
+    });
+  }
+  /** Second sweep: back to the very start: white paper the size of this screen, seen whole, nothing to undo. */
+  restart() {
+    const doc = this.doc, s = defaultSize();
+    this.commitFloat(); this.clearShield(false); this.waveFor = null;
+    for (const l of doc.layers) { if (l.media) disposeMedia(l.media); }
+    this.history.clear(); this.history.onChange();
+    const fresh = new Layer(s.w, s.h);
+    for (const l of doc.layers) { l.canvas.width = l.canvas.height = 1; }
+    doc.layers.splice(0, doc.layers.length, fresh);
+    doc.active = doc.active < 0 ? -1 : 0;
+    doc.w = s.w; doc.h = s.h; doc.bgColor = '#ffffff'; doc.bgVisible = true;
+    this.setGuides(0);
+    this.view.fit(this.vw, this.vh, doc.w, doc.h, 1);
+    this.engine.resize(); doc.emit('resize'); doc.emit('layers');
+    this.requestRender();
+  }
+
   private floatLayer(): FloatLayer | null {
     const f = this.float;
     return f ? { layers: f.layers, box: f.box, q: f.q, m: isAffine(f.q) ? affineOf(f.box, f.q) : null } : null;
@@ -228,6 +329,7 @@ export class App {
 
   private handleDot(g: CanvasRenderingContext2D, x: number, y: number, r = 7, round = true, warm = false) {
     const d = this.dpr;
+    r *= uiScale.k; // larger on a tablet, with the rest of the interface
     g.save();
     g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 5 * d; g.shadowOffsetY = 1.5 * d;
     const gr = g.createRadialGradient((x - r * 0.35) * d, (y - r * 0.4) * d, 0, x * d, y * d, r * d);
@@ -276,7 +378,7 @@ export class App {
   /** The text's buttons sit just outside its corners, so they never hide small words. */
   private textButtons(c: { x: number; y: number }[]) {
     const m = { x: (c[0].x + c[2].x) / 2, y: (c[0].y + c[2].y) / 2 };
-    return c.map((p) => { const v = sub(p, m), L = Math.hypot(v.x, v.y) || 1; return { x: p.x + (v.x / L) * 15, y: p.y + (v.y / L) * 15 }; });
+    return c.map((p) => { const v = sub(p, m), L = Math.hypot(v.x, v.y) || 1; return { x: p.x + (v.x / L) * 15 * uiScale.k, y: p.y + (v.y / L) * 15 * uiScale.k }; });
   }
   private drawTextFrame(g: CanvasRenderingContext2D, c: { x: number; y: number }[], bt: { x: number; y: number }[]) {
     const d = this.dpr;
@@ -285,7 +387,7 @@ export class App {
     g.lineWidth = 3 * d; g.strokeStyle = 'rgba(255,255,255,.75)'; g.stroke();
     g.lineWidth = 1.4 * d; g.strokeStyle = '#5c5c60'; g.setLineDash([4 * d, 4 * d]); g.stroke(); g.setLineDash([]);
     const icon = (p: { x: number; y: number }, draw: () => void) => {
-      g.save(); g.translate(p.x * d, p.y * d); g.scale(d, d);
+      g.save(); g.translate(p.x * d, p.y * d); g.scale(d * uiScale.k, d * uiScale.k);
       g.fillStyle = 'rgba(255,255,255,.92)'; g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 4;
       g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fill(); g.shadowColor = 'transparent';
       g.strokeStyle = '#38383c'; g.fillStyle = '#38383c'; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -330,7 +432,8 @@ export class App {
     const p = this.view.toDoc(cx, cy);
     for (const l of this.doc.layers) {
       const m = l.media;
-      if (!m || m.kind === 'anim' || !playing(m) || !l.visible) continue;
+      // a sound's waves while it plays; a video's time line while it can be seen, playing or not
+      if (!m || m.kind === 'anim' || !l.visible || (m.kind === 'video' ? soundAlpha(m) < 0.15 : !playing(m))) continue;
       const q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
       const slack = r.h * 0.4;
       if (q.x >= r.x - slack && q.x <= r.x + r.w + slack && q.y >= r.y - slack && q.y <= r.y + r.h + slack) return { l, t: clamp((q.x - r.x) / r.w) };
@@ -343,6 +446,8 @@ export class App {
     const p = this.view.toDoc(x, y), q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
     m.el.currentTime = clamp((q.x - r.x) / r.w) * m.el.duration;
     m.woke = performance.now();
+    // a stopped video shows the chosen moment once the browser has found it
+    if (!playing(m)) m.el.addEventListener('seeked', () => { renderMedia(l); this.requestRender(); }, { once: true });
     this.requestRender();
   }
   /** Tap on a video or sound: play / pause. */
@@ -1212,14 +1317,14 @@ export class App {
   // ---- transform dragging
   private hitXform(x: number, y: number): string | null {
     const h = this.xformHandles();
-    const near = (p: { x: number; y: number }, r = 24) => Math.hypot(p.x - x, p.y - y) < r;
+    const K = uiScale.k, near = (p: { x: number; y: number }, r = 24) => Math.hypot(p.x - x, p.y - y) < r * K;
     if (this.float?.textMode) { const bt = this.textButtons(h.corners); for (let i = 0; i < 4; i++) if (near(bt[i], 22)) return 'c' + i; }
     else for (let i = 0; i < 4; i++) if (near(h.corners[i])) return 'c' + i;
     if (!this.float?.textMode) for (let i = 0; i < 4; i++) if (near(h.edges[i], 20)) return 'e' + i;
     const d = this.view.toDoc(x, y);
     if (inQuad(this.float!.q, d.x, d.y)) return 'move';
     // a little slack round the frame
-    const pad = 14;
+    const pad = 14 * K;
     for (let i = 0; i < 4; i++) {
       const a = h.corners[i], b = h.corners[(i + 1) % 4], ab = sub(b, a), t = clamp(dot(sub({ x, y }, a), ab) / (dot(ab, ab) || 1));
       if (Math.hypot(a.x + ab.x * t - x, a.y + ab.y * t - y) < pad) return 'move';
@@ -1274,7 +1379,7 @@ export class App {
   // ---- canvas size dragging
   private hitResize(x: number, y: number): string | null {
     const h = this.resizeHandles().handles;
-    let best: string | null = null, bd = 26;
+    let best: string | null = null, bd = 26 * uiScale.k;
     for (const [k, p] of Object.entries(h)) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = k; } }
     return best;
   }

@@ -14,7 +14,11 @@ export const TINT_REF: Record<string, number> = {
   'sh-octagon': 0.526, 'sh-trapezoid': 0.521, 'sh-ellipse': 0.527, 'sh-drop': 0.517, 'sh-leaf': 0.527,
   'sh-burst': 0.527, 'sh-crown': 0.505, 'sh-shield': 0.522, 'sh-bookmark': 0.517, 'sh-infinity': 0.494,
   'sh-spiral': 0.493, 'sh-dblarrow': 0.487, 'sh-uturn': 0.491, 'sh-refresh': 0.493, 'sh-diagarrow': 0.494,
+  // the glossy square that fills the background: its black body takes the colour, its gloss stays light
+  bgfill: 0.072,
 };
+/** Black glossy pictures: the colour fills the body and the painted light is laid over it, as on glass. */
+const GLASS = new Set(['bgfill']);
 
 interface Src { base: ImageData; mask: Uint8ClampedArray; w: number; h: number }
 const srcs = new Map<string, Promise<Src | null>>();
@@ -53,9 +57,17 @@ export async function tintedUrl(name: string, col: RGB): Promise<string> {
   if (!s) return `ui/${name}.webp`;
   const ref = TINT_REF[name] ?? 0.5;
   const img = new ImageData(new Uint8ClampedArray(s.base.data), s.w, s.h), d = img.data;
+  const glass = GLASS.has(name);
   for (let i = 0, n = s.w * s.h; i < n; i++) {
     const m = s.mask[i] / 255;
     if (m <= 0) continue;
+    if (glass) {
+      const j = i * 4, L = (0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]) / 255, f = (0.8 + 0.2 * Math.min(1, L / 0.1)) * (1 - L);
+      d[j] += (col.r * f + 255 * L - d[j]) * m;
+      d[j + 1] += (col.g * f + 255 * L - d[j + 1]) * m;
+      d[j + 2] += (col.b * f + 255 * L - d[j + 2]) * m;
+      continue;
+    }
     const j = i * 4, L = (0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]) / 255;
     d[j] += (shadeLike(col.r, L, ref) - d[j]) * m;
     d[j + 1] += (shadeLike(col.g, L, ref) - d[j + 1]) * m;

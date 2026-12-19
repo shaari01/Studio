@@ -10,7 +10,7 @@ import { tintAll, cupWithTool } from './tint';
 import { preloadRibbons, ribbonReady } from './ribbon';
 import { SHAPES, BASIC_SHAPES, ShapeKind, isLine } from './shapes';
 import { modifiers, wasModifier } from './mods';
-import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb } from './util';
+import { RGB, HSV, hsvToRgb, rgbToHsv, rgbStr, hex, parseHex, shade, clamp, makeCanvas, ctx2d, roundRgb, uiScale } from './util';
 import { renderObj } from './free';
 import { makePng, makeJpg, makePsd, makePdf, deliver, saveToDevice, canShareFile } from './exporter';
 
@@ -36,6 +36,12 @@ function onTap(e: HTMLElement, tap: () => void, long?: () => void) {
   e.addEventListener('pointercancel', () => clearTimeout(timer));
 }
 
+/** Studio on a tablet: the whole interface is drawn larger, by one factor (a phone keeps 1, untouched).
+ *  Inside it, sizes and places are in its own units: a screen distance is divided by K. */
+export let K = 1;
+const uiFactor = () => (STUDIO ? Math.max(1, Math.min(1.8, Math.min(innerWidth, innerHeight) / 430)) : 1);
+const z = (v: number) => v / K;
+
 export class UI {
   root = document.getElementById('ui')!;
   private toolBtns = {} as Record<Tool, HTMLButtonElement>;
@@ -59,6 +65,9 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); };
+    zoom();
+    addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.closePanels(); } });
     this.buildTools();
     this.buildPads();
     this.buildBrushes();
@@ -216,14 +225,14 @@ export class UI {
   private placeToolPanel() {
     if (!this.cup) return;
     const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    const colw = 90, rowh = Math.max(24, Math.min(34, Math.floor((innerHeight * 0.5 - 12) / 12)));
-    const x = Math.max(6, Math.min(innerWidth - 200, r.left + r.width / 2 - colw / 2));
+    const colw = 90, rowh = Math.max(24, Math.min(34, Math.floor((z(innerHeight) * 0.5 - 12) / 12)));
+    const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
     // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
     if (this.toolGrid.classList.contains('open')) {
       const g = this.toolGrid.getBoundingClientRect();
-      st.setProperty('--listtop', g.top + 'px');
-      st.setProperty('--listmax', Math.max(120, this.cup.getBoundingClientRect().top - g.top - 6) + 'px');
+      st.setProperty('--listtop', z(g.top) + 'px');
+      st.setProperty('--listmax', Math.max(120, z(this.cup.getBoundingClientRect().top - g.top) - 6) + 'px');
     }
   }
   /** A tool from the cup: it is taken at once, and its own list follows to the right of the column (the cutter needs none). */
@@ -255,8 +264,8 @@ export class UI {
       this.root.append(m);
     }
     const r = this.rulerBtn!.getBoundingClientRect();
-    m.style.left = r.left + 'px'; m.style.top = r.bottom + 2 + 'px';
-    m.style.setProperty('--btn', r.width + 'px');
+    m.style.left = z(r.left) + 'px'; m.style.top = z(r.bottom) + 2 + 'px';
+    m.style.setProperty('--btn', z(r.width) + 'px');
     m.classList.add('open');
     this.app.armShape(this.app.shape ?? 'line');
   }
@@ -372,32 +381,35 @@ export class UI {
   }
   /** The guide video (published with the app) over the whole screen. A tap outside the picture closes it; a video that will not play is a 😔. */
   /** The guide (a long press on the red hand): a video over the paper like any video in the app — one finger moves it,
-   *  two fingers size it, the triangle stops and plays it, the time line chooses the moment. It is no layer and never saved;
+   *  two fingers size it, a tap on the picture stops and plays it, the time line chooses the moment. It is no layer and never saved;
    *  it goes when it ends, or at another long press on the red hand. */
   private guide: (() => void) | null = null;
   showGuide() {
     if (this.guide) { this.guide(); return; }
     const box = el('div', 'guidebox'), v = document.createElement('video'), ctl = el('div', 'gctl');
-    const play = el('div', 'gplay', '<svg viewBox="0 0 10 10"><path d="M1.6 .9 9.2 5 1.6 9.1Z" stroke-linejoin="round"/></svg>'), line = el('div', 'gline', '<i></i><b></b>');
-    ctl.append(play, line);
+    // no button on the picture: only the time line at its foot, while a finger is on it and fading for 3 seconds after
+    const line = el('div', 'gline', '<i></i><b></b>');
+    ctl.append(line);
     v.src = import.meta.env.BASE_URL + 'help/guide.mp4';
     v.muted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
     v.disablePictureInPicture = true;
     box.append(v, ctl);
     // first place: a narrow phone picture at the top left, clear of the layers and the dock
     const ar = 9 / 16;
-    let w = Math.round(Math.min(innerWidth * 0.56, innerHeight * 0.5 * ar)), x = 10, y = 64;
+    let w = Math.round(Math.min(z(innerWidth) * 0.56, z(innerHeight) * 0.5 * ar)), x = 10, y = 64;
     const place = () => {
-      w = Math.max(110, Math.min(innerWidth * 1.4, w));
+      const VW = z(innerWidth), VH = z(innerHeight);
+      w = Math.max(110, Math.min(VW * 1.4, w));
       const h = w / ar;
-      x = Math.max(60 - w, Math.min(innerWidth - 60, x)); y = Math.max(-h + 60, Math.min(innerHeight - 60, y));
+      x = Math.max(60 - w, Math.min(VW - 60, x)); y = Math.max(-h + 60, Math.min(VH - 60, y));
       box.style.width = w + 'px'; box.style.height = h + 'px'; box.style.setProperty('--bs', Math.max(18, Math.min(44, w * 0.11)) + 'px');
       box.style.transform = `translate(${x}px, ${y}px)`;
     };
     place();
-    // the controls are clear while touched and a moment after, then fade back, as on any video in the app
+    // the time line shows at a touch and fades away over 3 seconds once the fingers leave, as on any video in the app
     let fade = 0;
-    const wake = () => { box.classList.add('awake'); clearTimeout(fade); fade = window.setTimeout(() => box.classList.remove('awake'), 1600); };
+    const wake = () => { box.classList.add('awake'); clearTimeout(fade); };
+    const sleep = () => { clearTimeout(fade); fade = window.setTimeout(() => box.classList.remove('awake'), 60); };
     const tick = () => {
       const t = (v.currentTime || 0) / (v.duration || 1);
       (line.firstElementChild!.nextElementSibling as HTMLElement).style.width = t * 100 + '%';
@@ -412,7 +424,7 @@ export class UI {
     this.guide = close;
     v.addEventListener('ended', close);
     v.addEventListener('error', () => { close(); this.note('guide video failed'); }, { once: true });
-    // fingers: one moves it (or chooses the moment on the time line, or taps the triangle); two size it
+    // fingers: one moves it (or chooses the moment on the time line, or taps it to stop and play); two size it
     const pts = new Map<number, { x: number; y: number }>();
     let mode: 'move' | 'scrub' | 'play' | null = null, d0 = 0, w0 = 0, mx = 0, my = 0, moved = false;
     const seek = (cx: number) => {
@@ -424,21 +436,22 @@ export class UI {
     box.addEventListener('pointerdown', (e) => {
       e.stopPropagation(); e.preventDefault();
       box.setPointerCapture(e.pointerId);
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pts.set(e.pointerId, { x: z(e.clientX), y: z(e.clientY) });
+      // the line answers only while it can be seen
+      const seen = parseFloat(getComputedStyle(ctl).opacity) > 0.15;
       wake();
       if (pts.size === 1) {
-        moved = false; mx = e.clientX; my = e.clientY;
-        const pr = play.getBoundingClientRect(), lr = line.getBoundingClientRect(), pad = 14;
-        const onLine = box.classList.contains('playing') && e.clientX >= pr.right && e.clientX <= lr.right + pad && e.clientY >= lr.top - pad * 1.5 && e.clientY <= lr.bottom + pad * 1.5;
+        moved = false; mx = z(e.clientX); my = z(e.clientY);
+        const lr = line.getBoundingClientRect(), pad = 14;
+        const onLine = seen && e.clientX >= lr.left - pad && e.clientX <= lr.right + pad && e.clientY >= lr.top - pad * 1.5 && e.clientY <= lr.bottom + pad * 1.5;
         if (onLine) { mode = 'scrub'; seek(e.clientX); }
-        else if (e.clientX >= pr.left - pad && e.clientX <= pr.right + pad && e.clientY >= pr.top - pad && e.clientY <= pr.bottom + pad) mode = 'play';
-        else mode = 'move';
+        else mode = 'play';
       } else if (pts.size === 2) { const m = mid(); d0 = m.d || 1; w0 = w; mx = m.x; my = m.y; mode = null; }
     });
     box.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId);
       if (!p) return;
-      p.x = e.clientX; p.y = e.clientY;
+      p.x = z(e.clientX); p.y = z(e.clientY);
       if (pts.size >= 2) {
         const m = mid(), k = m.d / d0, nw = w0 * k;
         // sized about the fingers' middle, and carried with it
@@ -446,24 +459,23 @@ export class UI {
         w = nw; mx = m.x; my = m.y; place(); wake(); return;
       }
       if (mode === 'scrub') { seek(e.clientX); wake(); return; }
-      const dx = e.clientX - mx, dy = e.clientY - my;
-      if (!moved && Math.hypot(dx, dy) < 8) return;
+      const dx = z(e.clientX) - mx, dy = z(e.clientY) - my;
+      if (!moved && Math.hypot(dx, dy) * K < 8) return;
       moved = true; if (mode === 'play') mode = 'move';
-      if (mode === 'move') { x += dx; y += dy; mx = e.clientX; my = e.clientY; place(); }
+      if (mode === 'move') { x += dx; y += dy; mx = z(e.clientX); my = z(e.clientY); place(); }
     });
     const up = (e: PointerEvent) => {
       e.stopPropagation();
       if (!pts.delete(e.pointerId)) return;
       if (pts.size === 0) {
         if (mode === 'play' && !moved) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
-        mode = null;
+        mode = null; sleep();
       } else if (pts.size === 1) { const a = [...pts.values()][0]; mx = a.x; my = a.y; mode = 'move'; moved = true; }
     };
     box.addEventListener('pointerup', up);
     box.addEventListener('pointercancel', up);
     box.addEventListener('contextmenu', (e) => e.preventDefault());
     this.root.append(box);
-    wake();
     v.play().catch(() => {});
   }
   toast(kind: 'undo' | 'redo' | 'lock' | 'eye' | 's-save') {
@@ -475,15 +487,15 @@ export class UI {
     const l = this.loupeEl;
     if (!o) { l.classList.remove('show'); return; }
     l.classList.add('show');
-    l.style.left = o.x + 'px'; l.style.top = Math.max(50, o.y) + 'px';
+    l.style.left = z(o.x) + 'px'; l.style.top = Math.max(50, z(o.y)) + 'px';
     (l.children[0] as HTMLElement).style.background = rgbStr(o.now);
     (l.children[1] as HTMLElement).style.background = rgbStr(o.old);
   }
   dimLabel(o: { x: number; y: number; text: string } | null) {
     if (!o) { this.dim.classList.remove('show'); return; }
     this.dim.textContent = o.text;
-    this.dim.style.left = clamp(o.x, 4, innerWidth - 70) + 'px';
-    this.dim.style.top = clamp(o.y, 4, innerHeight - 50) + 'px';
+    this.dim.style.left = clamp(z(o.x), 4, z(innerWidth) - 70) + 'px';
+    this.dim.style.top = clamp(z(o.y), 4, z(innerHeight) - 50) + 'px';
     this.dim.classList.add('show');
   }
 
@@ -505,7 +517,8 @@ export class UI {
     this.root.append(this.guideH, this.guideV, this.padV, this.padH);
     const SMAX = 600;
     const toV = (s: number) => Math.log(s) / Math.log(SMAX), fromV = (v: number) => Math.exp(clamp(v) * Math.log(SMAX));
-    const len = () => Math.max(64, Math.min(86, innerHeight * 0.1));
+    // how far a finger moves (on the screen) for the whole range: the knobs are drawn K times larger on a tablet
+    const len = () => Math.max(64, Math.min(86, z(innerHeight) * 0.1)) * K;
     const drag = (k: HTMLElement, isSize: boolean, f: (d: number) => void) => {
       let last = 0, on = false, start = 0;
       k.addEventListener('pointerdown', (e) => {
@@ -593,16 +606,16 @@ export class UI {
     const s = this.app.set, app = this.app;
     const d = Math.max(4, s.size * app.view.s);
     const p = this.preview;
-    p.style.width = p.style.height = d + 'px';
-    p.style.left = innerWidth / 2 + 'px'; p.style.top = innerHeight / 2 + 'px';
+    p.style.width = p.style.height = z(d) + 'px';
+    p.style.left = z(innerWidth / 2) + 'px'; p.style.top = z(innerHeight / 2) + 'px';
     const col = app.tool === 'eraser' ? 'rgba(255,255,255,0)' : rgbStr(app.color, s.opacity);
     p.style.background = col;
     p.classList.add('show');
     const n = this.num;
     n.textContent = size ? String(Math.round(s.size)) : String(Math.round(s.opacity * 100));
     const r = (size ? this.padV : this.padH).getBoundingClientRect();
-    if (size) { n.style.left = r.right + 10 + 'px'; n.style.top = r.top + r.height / 2 - 13 + 'px'; }
-    else { n.style.left = r.left + r.width / 2 - 18 + 'px'; n.style.top = r.top - 36 + 'px'; }
+    if (size) { n.style.left = z(r.right) + 10 + 'px'; n.style.top = z(r.top + r.height / 2) - 13 + 'px'; }
+    else { n.style.left = z(r.left + r.width / 2) - 18 + 'px'; n.style.top = z(r.top) - 36 + 'px'; }
     n.classList.add('show');
   }
 
@@ -911,6 +924,7 @@ export class UI {
   private buildColors() {
     const p = this.colors; p.id = 'colors';
     this.wheel.className = 'wheel';
+    if (STUDIO) this.scopeImg();
     p.append(this.wheel, this.shadesRow, this.recentRow);
     p.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(p);
@@ -936,13 +950,23 @@ export class UI {
     this.wheel.addEventListener('pointermove', (e) => { if (this.wheel.hasPointerCapture(e.pointerId)) pick(e); });
     this.wheel.addEventListener('pointerup', () => { mode = null; this.app.useColor(this.app.color, true); });
   }
+  private scope: HTMLImageElement | null = null;
+  /** The scope picture, once it is in (the wheel is drawn again when it arrives). */
+  private scopeImg() {
+    if (!this.scope) {
+      this.scope = new Image();
+      this.scope.onload = () => { if (this.colors.classList.contains('open')) this.drawWheel(); };
+      this.scope.src = 'ui/scope.webp';
+    }
+    return this.scope.complete && this.scope.naturalWidth ? this.scope : null;
+  }
   private drawWheel() {
     // Studio: the wheel spans from the cup's left edge to the right of the screen
     let W = 236;
     if (STUDIO && this.cup) {
       // measured from the layout, never from the panel while it rises into place: the wheel keeps one size and one place
-      const right = innerWidth - (parseFloat(getComputedStyle(this.colors).right) || 8);
-      W = Math.round(Math.max(150, Math.min(240, right - this.cup.getBoundingClientRect().left)));
+      const right = z(innerWidth) - (parseFloat(getComputedStyle(this.colors).right) || 8);
+      W = Math.round(Math.max(150, Math.min(240, right - z(this.cup.getBoundingClientRect().left))));
       this.colors.style.width = W + 'px';
       this.wheel.style.width = this.wheel.style.height = W + 'px';
     }
@@ -977,8 +1001,15 @@ export class UI {
     g.fillStyle = gr; g.fillRect(x0, y0, w, w);
     g.restore();
     g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = dpr; g.beginPath(); g.arc(R, R, half, 0, Math.PI * 2); g.stroke();
-    // markers
+    // markers: Studio aims with a sniper's scope (the colour shows through its open middle); elsewhere a ring
+    const scope = STUDIO ? this.scopeImg() : null;
     const ring = (x: number, y: number, col: string) => {
+      if (scope) {
+        const S = Math.round(Math.min(R * 0.34, 40 * dpr) / 0.84); // the scope fills 84% of its picture
+        g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 3 * dpr; g.shadowOffsetY = dpr;
+        g.drawImage(scope, x - S / 2, y - S / 2, S, S); g.restore();
+        return;
+      }
       g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 4 * dpr;
       g.lineWidth = 3 * dpr; g.strokeStyle = '#fff'; g.fillStyle = col;
       g.beginPath(); g.arc(x, y, 8 * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
@@ -1083,10 +1114,11 @@ export class UI {
     const show = L.scrollHeight > L.clientHeight + 2;
     this.sbar.style.display = show ? '' : 'none';
     if (!show) return;
-    this.sbar.style.top = r.top - pr.top + 'px'; this.sbar.style.height = r.height + 'px';
-    const h = Math.max(28, (L.clientHeight / L.scrollHeight) * r.height);
+    const rh = z(r.height);
+    this.sbar.style.top = z(r.top - pr.top) + 'px'; this.sbar.style.height = rh + 'px';
+    const h = Math.max(28, (L.clientHeight / L.scrollHeight) * rh);
     th.style.height = h + 'px';
-    th.style.transform = `translateY(${(L.scrollTop / (L.scrollHeight - L.clientHeight)) * (r.height - h)}px)`;
+    th.style.transform = `translateY(${(L.scrollTop / (L.scrollHeight - L.clientHeight)) * (rh - h)}px)`;
   }
   /** The mark of what a layer holds: a picture, a table, a sound… */
   private static kindOf(l: Layer) { return l.kind ?? (l.media ? l.media.kind : l.text ? 'text' : ''); }
@@ -1131,9 +1163,9 @@ export class UI {
     if (STUDIO) {
       // right next to the "+" that opened it: above it when there is room, else just under it
       const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
-      m.style.right = Math.max(8, innerWidth - r.right - 6) + 'px';
-      if (r.top - h - 8 > 8) { m.style.top = 'auto'; m.style.bottom = innerHeight - r.top + 6 + 'px'; }
-      else { m.style.bottom = 'auto'; m.style.top = r.bottom + 6 + 'px'; }
+      m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
+      if (z(r.top) - h - 8 > 8) { m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px'; }
+      else { m.style.bottom = 'auto'; m.style.top = z(r.bottom) + 6 + 'px'; }
     }
   }
   private thumbSize() {
@@ -1262,7 +1294,7 @@ export class UI {
       // the held finger served as Shift for a tap on another layer: it is not moving this one
       if (STUDIO && !dragging && wasModifier(id)) { disarm(); return; }
       if (!dragging && Math.abs(dy) > 8 && !this.held) { dragging = true; row.classList.add('drag'); }
-      if (dragging) row.style.transform = `translateY(${dy}px)`;
+      if (dragging) row.style.transform = `translateY(${z(dy)}px)`;
     });
     const end = (e: PointerEvent, cancel: boolean) => {
       if (e.pointerId !== id) return;
@@ -1399,9 +1431,35 @@ export class UI {
     return m;
   }
   private bgMenu() {
-    const doc = this.app.doc;
+    const app = this.app, doc = app.doc;
     const m = el('div', 'lmenu');
     const eye = btn(I.iconEye(doc.bgVisible)); onTap(eye, () => { doc.bgVisible = !doc.bgVisible; doc.emit('layers'); this.refreshLayers(); });
+    if (STUDIO) {
+      // the broom: the first sweep takes every layer away (two fingers bring them back); the second starts afresh,
+      // white paper the size of the screen; then the clean tools stand in its place: nothing left to sweep
+      const fresh = app.pristine();
+      const broom = btn(I.pic(fresh ? 'ready' : 'broom'));
+      onTap(broom, () => {
+        if (app.pristine()) { app.view.fit(app.vw, app.vh, doc.w, doc.h, 1); app.requestRender(); return; }
+        if (app.swept()) app.restart(); else app.sweep();
+        this.refreshLayers();
+      });
+      // guides: the two middle lines, then squares, then none
+      const grid = btn(I.pic('grid'));
+      if (app.guides) grid.classList.add('on');
+      onTap(grid, () => { app.setGuides((app.guides + 1) % 3); this.refreshLayers(); });
+      // the glossy square in the colour in hand fills the background with it
+      const fill = btn(I.tpic('bgfill'));
+      onTap(fill, () => {
+        const before = doc.bgColor, after = hex(app.color);
+        const apply = (c: string) => { doc.bgColor = c; doc.emit('layers'); this.refreshLayers(); };
+        apply(after);
+        app.history.push({ bytes: 0, undo: () => apply(before), redo: () => apply(after) });
+      });
+      m.append(broom, eye, grid, fill);
+      tintAll(m, app.color, true);
+      return m;
+    }
     const fill = btn(I.iconFill(this.app.color));
     onTap(fill, () => {
       const before = doc.bgColor, after = hex(this.app.color);

@@ -5,6 +5,7 @@
 // phone's own recorder, so the app records its own screen: the paper, the fingers' touches, the camera and the pen.
 import type { App } from './app';
 import { deliver } from './exporter';
+import { uiScale } from './util';
 
 const el = (tag: string, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 const svg = (b: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${b}</svg>`;
@@ -42,6 +43,7 @@ export function openRecorder(app: App) {
   bPause.classList.add('off');
   bar.append(bClose, bPen, bCam, bPause, time, bRec);
   bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+  if (uiScale.k > 1) bar.style.zoom = String(uiScale.k); // larger on a tablet, as the rest of the interface
   document.body.append(bar);
 
   // the pen on the glass: it writes over everything, and its lines go when it is put away

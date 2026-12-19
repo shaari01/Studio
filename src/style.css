@@ -558,7 +558,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 
 /* ---- the shield (Studio) */
 /* the red veil over what a shield guards: its own glass above the paper, never touched, never filmed */
-#veil { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; pointer-events: none; }
+#veil, #guides { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; pointer-events: none; }
 /* a swipe on the layers scrolls the list; a layer held a moment lifts a little, ready to be moved */
 .studio .lrow { touch-action: pan-y; }
 .studio .lrow.armed { transform: scale(1.04); box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 0 0 1.5px rgba(255,255,255,.7); }
@@ -573,15 +573,10 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .guidebox { position: fixed; left: 0; top: 0; z-index: 50; touch-action: none; border-radius: 10px; overflow: hidden;
   background: #000; box-shadow: 0 10px 30px rgba(0,0,0,.45); transform-origin: 0 0; will-change: transform; }
 .guidebox video { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-/* as on any video in the app: a triangle in the bottom-left corner, the time line beside it while it plays */
-.gctl { position: absolute; inset: 0; pointer-events: none;
-  opacity: .3; transition: opacity .7s; }
-.guidebox.awake .gctl { opacity: 1; transition: opacity .15s; }
-.gplay { position: absolute; left: calc(var(--bs) * .45); bottom: calc(var(--bs) * .45); width: var(--bs); height: var(--bs); }
-.gplay svg { display: block; width: 100%; height: 100%; fill: #26262b; stroke: #26262b; stroke-width: .9;
-  filter: drop-shadow(0 0 1.5px rgba(255,255,255,.95)) drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
-.gline { position: absolute; left: calc(var(--bs) * 1.8); right: calc(var(--bs) * .45); bottom: calc(var(--bs) * .95 - 2px); height: 4px; display: none; }
-.guidebox.playing .gline { display: block; }
+/* as on any video in the app: no button, only the time line at the foot, seen at a touch and fading over 3 seconds */
+.gctl { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 3s linear; }
+.guidebox.awake .gctl { opacity: 1; transition: opacity .12s; }
+.gline { position: absolute; left: calc(var(--bs) * .45); right: calc(var(--bs) * .45); bottom: calc(var(--bs) * .5); height: 4px; }
 .gline i, .gline b { position: absolute; left: 0; top: 0; height: 100%; border-radius: 2px; background: #26262b; box-shadow: 0 0 0 1px rgba(255,255,255,.85); }
 .gline i { right: 0; opacity: .4; }
 .gline b { width: 0; }
