@@ -129,8 +129,9 @@ export class UI {
   private cup!: HTMLButtonElement;
   private toolGrid = el('div', 'panel');
   private shapeGrid = el('div', 'shapegrid');
-  /** The tools column, top to bottom; the sponge and the eraser share its last row. */
-  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
+  /** The tools column, top to bottom, every one on a row of its own (the eraser and the sponge are as long as the rest,
+   *  as in the artist's catalogue). */
+  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'eraser', 'sponge'];
   /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
   private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t).replace('class="pic"', `class="pic" data-plain="${t}"`) : I.tpic(t); }
   private buildDock() {
@@ -161,15 +162,13 @@ export class UI {
     this.hideable(d, 'down', 'dock');
 
     const g = this.toolGrid; g.id = 'toolgrid';
-    const pair = el('div', 'pair');
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       b.classList.add('t-' + t);
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
-      (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
+      g.append(b);
     }
-    g.append(pair);
     addEventListener('resize', () => { this.placeToolPanel(); this.fitToolGrid(); });
     loadStamps();
     g.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -230,12 +229,12 @@ export class UI {
   private placeToolPanel() {
     if (!this.cup) return;
     const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    // a tablet on its side: the tools and their list reach from the top of the screen down to the dock, the sponge and
-    // the eraser each on a row of its own; otherwise half the height, as on the phone
+    // a tablet on its side: the tools and their list reach from the top of the screen down to the dock; otherwise half
+    // the height, as on the phone (thirteen rows, the airbrush a little taller)
     const wide = K > 1 && innerWidth > innerHeight;
     this.root.classList.toggle('wide', wide);
     const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
-    const colw = 90, rowh = wide ? Math.max(24, Math.min(44, Math.floor(avail / 14))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
+    const colw = 90, rowh = wide ? Math.max(24, Math.min(44, Math.floor(avail / 13.6))) : Math.max(24, Math.min(34, Math.floor(avail / 13)));
     if (wide) st.setProperty('--listh', Math.round(avail) + 'px'); else st.removeProperty('--listh');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');

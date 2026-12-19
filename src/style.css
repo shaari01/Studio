@@ -339,10 +339,6 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 /* every tool as long as the others, as in the artist's catalogue: the airbrush, tall with its cup, keeps the same length
    and stands taller than its row */
 #toolgrid .ib.t-airbrush :is(img, canvas).pic { height: calc(var(--rowh) * 1.75); margin: calc(var(--rowh) * -.375) 0; }
-/* a tablet on its side: the sponge and the eraser each have a row of their own */
-.wide #toolgrid .pair { display: contents; }
-.wide #toolgrid .pair .ib { width: 100%; height: calc(var(--rowh) * 1.35); flex: none; }
-.wide #toolgrid .pair .ib :is(img, canvas).pic { width: 80%; height: 100%; }
 #toolgrid .pair { display: flex; height: calc(var(--rowh) + 6px); flex: none; }
 #toolgrid .pair .ib { width: 50%; height: 100%; }
 #toolgrid .pair .ib :is(img, canvas).pic { width: 94%; height: 94%; }
@@ -603,6 +599,14 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 /* the list scrolls, and a scrolling box cuts whatever passes its edges: it reaches a little beyond its rows all round
    (without moving them), so their shadows and the glow of the chosen one show whole */
 .studio .llist { padding: 6px 12px 14px; margin: -6px -12px -14px; }
-/* each layer's own colour: a faint wash over its row (as in design programs), never hiding that the row is see-through */
-.studio .lrow:not(.bg) { background-image: linear-gradient(hsla(var(--tag), 80%, 62%, .17), hsla(var(--tag), 80%, 62%, .17)); }
-.studio .lrow.sel:not(.bg) { background-image: linear-gradient(hsla(var(--tag), 85%, 60%, .15), hsla(var(--tag), 85%, 60%, .15)); }
+/* each layer's own colour, as the artist drew it: a near-white see-through row with the faintest wash of its colour,
+   a fine line of it round the row, and the three dots in it */
+.studio .lrow:not(.bg) { background-color: rgba(255,255,255,.5);
+  background-image: linear-gradient(hsla(var(--tag), 70%, 55%, .07), hsla(var(--tag), 70%, 55%, .07));
+  box-shadow: inset 0 0 0 1px hsla(var(--tag), 45%, 62%, .42), 0 1px 3px rgba(0,0,0,.06); }
+.studio .lrow:not(.bg) .ldots svg { fill: hsla(var(--tag), 30%, 52%, .85); }
+.studio .lrow:not(.bg) .lname { color: #3a3a40; text-shadow: none; }
+/* the chosen one: its colour a little deeper, its line clear */
+.studio .lrow.sel:not(.bg) { background-color: rgba(255,255,255,.62);
+  background-image: linear-gradient(hsla(var(--tag), 75%, 55%, .13), hsla(var(--tag), 75%, 55%, .13));
+  box-shadow: inset 0 0 0 2px hsla(var(--tag), 60%, 52%, .9), 0 2px 8px rgba(0,0,0,.14); }
