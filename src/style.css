@@ -614,3 +614,12 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .lrow.sel:not(.bg) { background-color: rgba(255,255,255,.3);
   background-image: linear-gradient(hsla(var(--tag), 75%, 55%, .1), hsla(var(--tag), 75%, 55%, .1));
   box-shadow: inset 0 0 0 1.5px hsla(var(--tag), 55%, 52%, .75), 0 2px 6px rgba(0,0,0,.1); }
+/* a screen on its side (the artist's design): the + menu is one column beside the layers list, in this order, without
+   the new layer (already at the top of the list); the picture sources open to its left, level with the picture item */
+.wide #addmenu.open { display: flex; flex-direction: column; align-items: center; gap: 2px; direction: ltr; }
+.wide #addmenu .ib { --btn: var(--abtn, 46px); --ico: calc(var(--abtn, 46px) * .86); }
+.wide #addmenu .a-blank { display: none; }
+.wide #addmenu .a-text { order: 1; } .wide #addmenu .a-note { order: 2; } .wide #addmenu .a-pdf { order: 3; }
+.wide #addmenu .a-table { order: 4; } .wide #addmenu .a-addimg { order: 5; } .wide #addmenu .a-video { order: 6; }
+.wide #addmenu .a-audio { order: 7; }
+.wide #addmenu .subpick { position: absolute; right: 100%; top: var(--subtop, 0); padding: 0 6px 0 0; gap: 6px; }

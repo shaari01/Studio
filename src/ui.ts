@@ -67,7 +67,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); this.root.classList.toggle('wide', innerWidth > innerHeight); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -1186,11 +1186,13 @@ export class UI {
         [I.pic('note'), go((x, a) => x.insertNote(a))],
         [I.pic('table'), go((x, a) => x.insertTable(a))],
         [I.pic('pdf'), go((x, a) => x.insertPdf(a))],
-        [I.pic('addimg'), () => { photo.classList.toggle('open'); }],
+        [I.pic('addimg'), () => { photo.classList.toggle('open'); photo.style.setProperty('--subtop', (m.querySelector('.a-addimg') as HTMLElement)?.offsetTop + 'px'); }],
         [I.pic('video'), go((x, a) => x.insertVideo(a))],
         [I.pic('audio'), go((x, a) => x.insertAudio(a))],
       ];
-      for (const [svg, f] of items) { const b = btn(svg); onTap(b, f); m.append(b); }
+      // each item is named by its picture, so a screen on its side can show them as one column in its own order
+      const names = ['blank', 'text', 'note', 'table', 'pdf', 'addimg', 'video', 'audio'];
+      items.forEach(([svg, f], i) => { const b = btn(svg, 'a-' + names[i]); onTap(b, f); m.append(b); });
       m.append(photo);
       this.root.append(m);
     }
@@ -1199,13 +1201,20 @@ export class UI {
     if (STUDIO) {
       // right next to the "+" that opened it: above it when there is room, else just under it
       const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
-      // on a tablet always beside the list, to its left; on a phone above the + when there is room
-      if (K === 1 && z(r.top) - h - 8 > 8) {
+      const L = this.layers.getBoundingClientRect();
+      if (innerWidth > innerHeight) {
+        // on its side (the artist's design): one column right beside the list, from its top down, without the new
+        // layer (it is at the top of the list already); the pictures as large as the height allows
+        const top = z(L.top), btnS = Math.max(34, Math.min(52, Math.floor((z(innerHeight) - top - 8) / 7)));
+        m.style.setProperty('--abtn', btnS + 'px');
+        m.style.right = z(innerWidth - L.left) + 4 + 'px';
+        m.style.bottom = 'auto'; m.style.top = top + 'px';
+      } else if (K === 1 && z(r.top) - h - 8 > 8) {
+        // on a phone, upright: above the + when there is room
         m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
         m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px';
       } else {
-        // no room above (a wide screen, a long list): beside the list, to its left, never over its rows
-        const L = this.layers.getBoundingClientRect();
+        // a tablet upright, or no room above: beside the list, to its left, never over its rows
         m.style.right = z(innerWidth - L.left) + 8 + 'px';
         m.style.bottom = 'auto'; m.style.top = Math.max(8, Math.min(z(innerHeight) - h - 8, z(r.top))) + 'px';
       }
