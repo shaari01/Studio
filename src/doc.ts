@@ -76,7 +76,8 @@ export interface Cmd { undo(): void; redo(): void; bytes: number }
 export class History {
   private stack: Cmd[] = [];
   private pos = 0;
-  maxSteps = 100;
+  /** More steps back on a device with more memory (a tablet); the byte limit below still governs. */
+  maxSteps = ((navigator as any).deviceMemory ?? 4) >= 6 ? 200 : 100;
   maxBytes = isIOS() ? 220e6 : 600e6;
   onChange: () => void = () => {};
 

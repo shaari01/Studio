@@ -221,16 +221,16 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .subpick { grid-column: 1 / -1; display: none; justify-content: center; gap: 18px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); }
 .subpick.open { display: flex; }
 /* painted icons (Studio) behave like the drawn ones */
-.ib img.pic { width: var(--ico); height: var(--ico); object-fit: contain; pointer-events: none;
+.ib :is(img, canvas).pic { width: var(--ico); height: var(--ico); object-fit: contain; pointer-events: none;
   filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); transition: transform .2s cubic-bezier(.3,1.6,.5,1), filter .2s; }
-.ib.on img.pic { transform: translateY(-3px) scale(1.12); filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)) drop-shadow(0 0 7px rgba(255,255,255,.55)); }
-.ib:active img.pic { transform: translateY(1px) scale(.94); }
-.ib.dim img.pic { opacity: .32; filter: grayscale(1); }
-.lrow .badges img.pic { width: 18px; height: 18px; }
-#toast img.pic { width: 100%; height: 100%; }
+.ib.on :is(img, canvas).pic { transform: translateY(-3px) scale(1.12); filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)) drop-shadow(0 0 7px rgba(255,255,255,.55)); }
+.ib:active :is(img, canvas).pic { transform: translateY(1px) scale(.94); }
+.ib.dim :is(img, canvas).pic { opacity: .32; filter: grayscale(1); }
+.lrow .badges :is(img, canvas).pic { width: 18px; height: 18px; }
+#toast :is(img, canvas).pic { width: 100%; height: 100%; }
 #drop.palette { --btn: min(44px, calc((100vw - var(--sal) - var(--sar) - 14px) / 9.2)); right: calc(var(--sar) + 4px); bottom: calc(var(--sab) + 4px);
   transition: transform .32s cubic-bezier(.3,.9,.3,1), opacity .32s; }
-#drop.palette img.pic { width: calc(var(--btn) * .96); height: calc(var(--btn) * .96); }
+#drop.palette :is(img, canvas).pic { width: calc(var(--btn) * .96); height: calc(var(--btn) * .96); }
 #drop.away { transform: translateX(calc(100% + 16px + var(--sar))); opacity: 0; pointer-events: none; }
 
 .escrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); }
@@ -254,7 +254,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .tools2 { display: flex; gap: 10px; justify-content: center; }
 .tools2 .ib { --btn: 50px; --ico: 40px; }
 .edgetab::after { content: ''; position: absolute; inset: -14px; }
-.tools.row .ib img.pic { width: calc(var(--btn) * .96); height: calc(var(--btn) * .96); }
+.tools.row .ib :is(img, canvas).pic { width: calc(var(--btn) * .96); height: calc(var(--btn) * .96); }
 
 /* knobs pushed off at the corner */
 .knob2 { transition: opacity .25s, transform .32s cubic-bezier(.3,.9,.3,1); }
@@ -267,8 +267,8 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 #rulermenu { position: fixed; display: none; flex-direction: column; gap: 2px; }
 #rulermenu.open { display: flex; animation: pop .2s cubic-bezier(.2,1.3,.4,1); }
 #rulermenu .ib { --ico: calc(var(--btn) * .86); }
-#rulermenu .ib img.pic { width: var(--ico); height: var(--ico); filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
-#rulermenu .ib.on img.pic { filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 0 8px rgba(255,200,90,.9)); }
+#rulermenu .ib :is(img, canvas).pic { width: var(--ico); height: var(--ico); filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+#rulermenu .ib.on :is(img, canvas).pic { filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 0 8px rgba(255,200,90,.9)); }
 /* + menu reads from the right */
 #addmenu.open { direction: rtl; }
 /* Studio previews: the colour in hand on a paper tile */
@@ -282,8 +282,8 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
   transition: transform .32s cubic-bezier(.3,.9,.3,1), opacity .32s; }
 #dock .ib { --btn: var(--dk); --ico: calc(var(--dk) * .98); }
 #cup { --ico: calc(var(--dk) * 1.3); margin-top: calc(var(--dk) * -.3); }
-#dock .ib img.pic { width: var(--ico); height: var(--ico); filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 8px 10px rgba(0,0,0,.22)); }
-#dock .ib.on img.pic { transform: translateY(-4px) scale(1.06); filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)) drop-shadow(0 0 9px rgba(255,255,255,.6)); }
+#dock .ib :is(img, canvas).pic { width: var(--ico); height: var(--ico); filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 8px 10px rgba(0,0,0,.22)); }
+#dock .ib.on :is(img, canvas).pic { transform: translateY(-4px) scale(1.06); filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)) drop-shadow(0 0 9px rgba(255,255,255,.6)); }
 #dock #drop { position: relative; right: auto; bottom: auto; }
 #dock.away { transform: translateY(calc(100% + 14px + var(--sab))); opacity: 0; pointer-events: none; }
 .edgetab.down.dock { bottom: var(--sab); right: calc(var(--sar) + var(--dk)); width: 46px; height: 18px; }
@@ -303,7 +303,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .shaperow { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 2px; }
 .shaperow + .shaperow { border-top: 1px solid rgba(255,255,255,.08); padding-top: 6px; }
 .shapegrid .ib { --btn: min(60px, calc((100vw - 60px) / 5)); --ico: calc(var(--btn) * .88); }
-.shapegrid .ib.on img.pic { filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 0 8px rgba(255,200,90,.9)); }
+.shapegrid .ib.on :is(img, canvas).pic { filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)) drop-shadow(0 0 8px rgba(255,200,90,.9)); }
 #brushes[data-tool="ruler"] { width: min(340px, calc(100vw - 30px)); height: auto; }
 #brushes[data-tool="pen"] .groups { display: none; }
 .lrow .badges .tapeye { display: grid; place-items: center; padding: 8px; margin: -8px; cursor: pointer; }
@@ -333,12 +333,12 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 #toolgrid.open { display: flex; flex-direction: column; align-items: stretch; gap: 0; direction: ltr; }
 #toolgrid.open.aside { display: none; }
 #toolgrid .ib { --btn: var(--rowh); width: 100%; height: var(--rowh); flex: none; }
-#toolgrid .ib img.pic { width: 92%; height: calc(var(--rowh) - 4px); object-fit: contain;
+#toolgrid .ib :is(img, canvas).pic { width: 92%; height: calc(var(--rowh) - 4px); object-fit: contain;
   filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 3px 5px rgba(0,0,0,.18)); }
-#toolgrid .ib.on img.pic { transform: translateX(-4px) scale(1.06); filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(255,190,70,.95)); }
+#toolgrid .ib.on :is(img, canvas).pic { transform: translateX(-4px) scale(1.06); filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(255,190,70,.95)); }
 #toolgrid .pair { display: flex; height: calc(var(--rowh) + 6px); flex: none; }
 #toolgrid .pair .ib { width: 50%; height: 100%; }
-#toolgrid .pair .ib img.pic { width: 94%; height: 94%; }
+#toolgrid .pair .ib :is(img, canvas).pic { width: 94%; height: 94%; }
 .studio #brushes { left: calc(var(--colx) + var(--colw) + 6px); right: calc(var(--sar) + 6px); width: auto; padding: 0; gap: 4px; max-height: var(--listh); }
 .studio #brushes.wide { left: var(--colx); }
 .studio #brushes[data-tool="ruler"], .studio #brushes[data-tool="knife"], .studio #brushes[data-tool="pen"] { width: auto; }
@@ -366,9 +366,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .knob2.on img { transform: scale(1.18); }
 /* dock pictures with two states (see refreshDock) */
 #dock .ib { position: relative; }
-#dock .ib img.pic.alt { position: absolute; inset: 0; margin: auto; opacity: 0; transition: opacity .35s; }
-#dock .ib.lit img.pic.alt, #dock #drop.rest img.pic.alt { opacity: 1; }
-#dock .ib.lit img.pic:not(.alt), #dock #drop.rest img.pic:not(.alt) { opacity: 0; transition: opacity .35s; }
+#dock .ib :is(img, canvas).pic.alt { position: absolute; inset: 0; margin: auto; opacity: 0; transition: opacity .35s; }
+#dock .ib.lit :is(img, canvas).pic.alt, #dock #drop.rest :is(img, canvas).pic.alt { opacity: 1; }
+#dock .ib.lit :is(img, canvas).pic:not(.alt), #dock #drop.rest :is(img, canvas).pic:not(.alt) { opacity: 0; transition: opacity .35s; }
 /* layer names: three dots at the right of each row open a field for a name, a number or a sign */
 .lrow .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #333; unicode-bidi: plaintext; text-align: start; }
 .lrow .lname + .badges { margin-left: 0; }
@@ -396,8 +396,8 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #layers { padding: 0 12px 0 0; width: 214px; }
 .studio #layers .head { gap: 6px; padding-right: 2px; }
 .studio #layers .head .ib { --btn: 40px; --ico: 36px; }
-.studio #layers .head .ib img.pic { filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
-.studio #layers .head .ib.dim img.pic { opacity: .4; filter: grayscale(.6); }
+.studio #layers .head .ib :is(img, canvas).pic { filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+.studio #layers .head .ib.dim :is(img, canvas).pic { opacity: .4; filter: grayscale(.6); }
 .studio .lrow { background: rgba(98,98,102,.88); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
 .studio .lrow.sel { background: rgba(222,222,226,.94); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.9), 0 2px 8px rgba(0,0,0,.3); }
 .studio .lrow .lname { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -418,9 +418,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 
 /* ------------------------------------------------ the tools as painted: clear and bright, no dark shade around them */
 #toolgrid { padding: 0 8px; }
-#toolgrid .ib img.pic, #toolgrid .pair .ib img.pic { filter: none; }
+#toolgrid .ib :is(img, canvas).pic, #toolgrid .pair .ib :is(img, canvas).pic { filter: none; }
 /* the chosen tool glows all round; the column leaves room for the glow at its sides */
-#toolgrid .ib.on img.pic { transform: scale(1.06); filter: drop-shadow(0 0 4px rgba(255,200,90,.95)) drop-shadow(0 0 8px rgba(255,180,60,.6)); }
+#toolgrid .ib.on :is(img, canvas).pic { transform: scale(1.06); filter: drop-shadow(0 0 4px rgba(255,200,90,.95)) drop-shadow(0 0 8px rgba(255,180,60,.6)); }
 #toolgrid .ib::before { display: none; }
 /* every list begins level with the pen, at the top of the column */
 .studio #brushes { top: var(--listtop, auto); bottom: auto; max-height: var(--listmax, var(--listh)); }
@@ -518,7 +518,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 /* the ruler's shapes: three to a row in ruled cells, like the stamps */
 .studio .shapegrid.stampgrid { display: grid; grid-template-columns: repeat(3, 1fr); align-items: stretch; gap: 0; }
 .studio .shapegrid.stampgrid .ib { --btn: 100%; --ico: 78%; pointer-events: none; touch-action: pan-y; }
-.studio .shapegrid.stampgrid .ib.on img.pic { transform: scale(1.06); }
+.studio .shapegrid.stampgrid .ib.on :is(img, canvas).pic { transform: scale(1.06); }
 /* the recent colours shrink with the narrower wheel */
 .studio #colors .swrow.recent .sw { flex: 1 1 0; max-width: 22px; height: auto; aspect-ratio: 1; }
 /* after a picture is made on a phone: keep it on the device, or share it */
@@ -547,7 +547,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .lmenu { background: none; box-shadow: none; }
 /* the five tall pictures above the layers stand the same height */
 .studio #layers .head .ib { --btn: 44px; --ico: 42px; width: 34px; }
-.studio #layers .head .ib img.pic { width: 100%; height: var(--ico); object-fit: contain; }
+.studio #layers .head .ib :is(img, canvas).pic { width: 100%; height: var(--ico); object-fit: contain; }
 #export.choose .expchoice { gap: 34px; align-items: flex-end; }
 #export.choose .expchoice .ib { --btn: 96px; --ico: 92px; }
 /* the handles of every tool setting at 60% of their former size: smooth/rough, breadth, the nib's angle */
@@ -563,11 +563,11 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .lrow { touch-action: pan-y; }
 .studio .lrow.armed { transform: scale(1.04); box-shadow: 0 10px 24px rgba(0,0,0,.45), inset 0 0 0 1.5px rgba(255,255,255,.7); }
 .lrow .badges .tapshield { display: grid; place-items: center; padding: 6px; margin: -6px; cursor: pointer; }
-.lrow .badges .tapshield img.pic { width: 18px; height: 22px; object-fit: contain; }
+.lrow .badges .tapshield :is(img, canvas).pic { width: 18px; height: 22px; object-fit: contain; }
 /* lit within (inner shield: the glow is in the picture itself) or lit around (outer shield) */
-.lrow .badges .tapshield.in img.pic { filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.lrow .badges .tapshield.in :is(img, canvas).pic { filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
 /* the outer light is in the picture, with room around it: drawn larger, in the same place */
-.lrow .badges .tapshield.out img.pic { width: 26px; height: 30px; margin: -4px; filter: none; }
+.lrow .badges .tapshield.out :is(img, canvas).pic { width: 26px; height: 30px; margin: -4px; filter: none; }
 
 /* the guide video (a long press on the red hand): a video over the paper, moved and sized by the fingers */
 .guidebox { position: fixed; left: 0; top: 0; z-index: 50; touch-action: none; border-radius: 10px; overflow: hidden;
@@ -585,7 +585,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 
 /* the tool in hand lights at once, and its glow spreads freely: the column clips nothing unless it must scroll */
 #toolgrid.fits { overflow: visible; }
-#toolgrid .ib img.pic { transition: transform .12s ease; }
+#toolgrid .ib :is(img, canvas).pic { transition: transform .12s ease; }
 /* the colour chosen under the wheel grows a little and glows like the tool in hand (no white frame); the wheel never moves */
 .studio #colors .sw { transition: transform .12s ease; }
 .studio #colors .sw.sel { outline: none; transform: scale(1.18); z-index: 1;

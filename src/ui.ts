@@ -6,7 +6,7 @@ import { previewStroke, Tool, Painter, PenWalker } from './stroke';
 import { STUDIO } from './config';
 import { createMedia, renderMedia } from './media';
 import * as I from './icons';
-import { tintAll, cupWithTool } from './tint';
+import { tintAll, cupWithTool, tintedUrl } from './tint';
 import { preloadRibbons, ribbonReady } from './ribbon';
 import { SHAPES, BASIC_SHAPES, ShapeKind, isLine } from './shapes';
 import { modifiers, wasModifier } from './mods';
@@ -41,6 +41,8 @@ function onTap(e: HTMLElement, tap: () => void, long?: () => void) {
 export let K = 1;
 const uiFactor = () => (STUDIO ? Math.max(1, Math.min(1.8, Math.min(innerWidth, innerHeight) / 430)) : 1);
 const z = (v: number) => v / K;
+/** Pixels per unit of the interface: the screen's own, times K on a tablet, so drawn pictures stay sharp there too. */
+const udpr = (cap: number) => Math.min(cap, devicePixelRatio || 1) * K;
 
 export class UI {
   root = document.getElementById('ui')!;
@@ -67,7 +69,7 @@ export class UI {
     this.base = { ...app.color };
     const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); };
     zoom();
-    addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.closePanels(); } });
+    addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
     this.buildPads();
     this.buildBrushes();
@@ -81,6 +83,8 @@ export class UI {
     this.refreshTools(); this.refreshColor(); this.refreshPads();
     // the knife marks are fetched once the app is up, so they do not compete with the first screen
     if (STUDIO) setTimeout(() => { if ('requestIdleCallback' in window) (window as any).requestIdleCallback(() => preloadRibbons()); else preloadRibbons(); }, 2500);
+    // the pictures under the background are fetched once the app is up, so its buttons show at once when opened
+    if (STUDIO) setTimeout(() => { for (const n of ['broom', 'ready', 'grid', 'bgfill', 'eye', 'eyeoff']) { const im = new Image(); im.src = `ui/${n}.webp`; } tintedUrl('bgfill', this.app.color).catch(() => {}); }, 1800);
   }
   brushesOpen() { return this.brushes.classList.contains('open'); }
   layersOpen() { return this.layers.classList.contains('open'); }
@@ -574,10 +578,10 @@ export class UI {
   private knobKey = '';
   /** The knobs are pictures in the colour in hand: a browser's dark mode darkens CSS colours, never pictures. */
   private paintKnobs(c: RGB) {
-    const key = hex(c);
+    const d = Math.max(3, Math.ceil(udpr(3))), key = hex(c) + d;
     if (key === this.knobKey) return;
     this.knobKey = key;
-    const d = 3, S = 34 * d, lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    const S = 34 * d, lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     const edge = lum > 200 ? 'rgba(0,0,0,.35)' : lum < 50 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)';
     const draw = (ball: boolean) => {
       const cv = makeCanvas(S, S), g = ctx2d(cv), r = (ball ? 11 : 9.5) * d, m = S / 2;
@@ -720,7 +724,7 @@ export class UI {
   private kToken = 0;
   /** Knife list: drawn a few at a time, kept until the colour changes, so the panel opens at once. */
   private showKnives() {
-    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.max(200, this.brushes.clientWidth - 24 || 280), H = 64;
+    const dpr = udpr(2), W = Math.max(200, this.brushes.clientWidth - 24 || 280), H = 64;
     const col = this.app.color, key = hex(col);
     if (key !== this.kprevColor) { this.kprevColor = key; for (const c of this.kprev.values()) c.dataset.todo = '1'; }
     this.klist.replaceChildren();
@@ -773,7 +777,7 @@ export class UI {
     // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
     if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
-    const dpr = Math.min(2, devicePixelRatio || 1), H = 76;
+    const dpr = udpr(2), H = 76;
     const pc = this.penPrev; pc.className = 'penprev';
     box.append(pc);
     // the sample is drawn at the size it is shown, so it is never stretched
@@ -850,7 +854,6 @@ export class UI {
     paint();
   }
   private renderToken = 0;
-  private previewKey = '';
   private groupBtns: HTMLButtonElement[] = [];
   /** The brushes of the tool in hand: Studio shows one list, Sketch the family g from its column. */
   private showList(g = -1) {
@@ -859,12 +862,13 @@ export class UI {
     this.groupBtns.forEach((b, i) => b.classList.toggle('on', !STUDIO && i === g));
     // previews wear the colour in hand (black for charcoal) and the tool's way of laying it
     const ink = this.app.inkColor();
-    const key = hex(ink) + (t === 'paint' ? 's' : '');
-    if (key !== this.previewKey) { this.previewKey = key; for (const c of this.previews.values()) c.dataset.todo = '1'; }
+    // each sample remembers the ink it was drawn in: going from the charcoal (always black) to another tool and back
+    // redraws nothing that is already right
+    const key = hex(ink) + (t === 'paint' ? 's' : '') + ':' + udpr(2);
     const list = BRUSHES.filter((b) => groups.includes(fam(b))), sel = this.app.set.brush;
     this.blist.replaceChildren();
     const token = ++this.renderToken;
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = udpr(2);
     const W = STUDIO ? Math.max(110, this.blist.clientWidth || 130) : Math.max(160, this.blist.clientWidth || 180);
     const H = STUDIO ? parseFloat(this.root.style.getPropertyValue('--rowh')) || 32 : 58;
     const pending: [HTMLCanvasElement, number][] = [];
@@ -872,13 +876,12 @@ export class UI {
       let c = this.previews.get(br.id);
       if (!c) {
         c = makeCanvas(W * dpr, H * dpr);
-        c.dataset.todo = '1';
         this.previews.set(br.id, c);
         const id = br.id;
         onTap(c, () => this.pickBrush(id));
       }
       c.classList.toggle('sel', br.id === sel);
-      if (c.dataset.todo) pending.push([c, br.id]);
+      if (c.dataset.ink !== key) pending.push([c, br.id]);
       this.blist.append(c);
     }
     const work = () => {
@@ -888,7 +891,7 @@ export class UI {
         const [c, id] = pending.shift()!;
         const g2 = ctx2d(c); g2.clearRect(0, 0, c.width, c.height);
         previewStroke(g2, c.width, c.height, BRUSHES[id], STUDIO ? ink : { r: 244, g: 244, b: 246 }, undefined, t === 'paint' ? 'soft' : '');
-        delete c.dataset.todo;
+        c.dataset.ink = key;
       }
       if (pending.length) requestAnimationFrame(() => setTimeout(work, 0));
     };
@@ -932,7 +935,7 @@ export class UI {
     const pick = (e: PointerEvent, start = false) => {
       const r = this.wheel.getBoundingClientRect();
       const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-      const R = r.width / 2, d = Math.hypot(x, y), half = R * 0.8 * 0.9;
+      const R = (r.width / 2) * this.wheelFill, d = Math.hypot(x, y), half = R * 0.8 * 0.9;
       if (start) mode = d > R * 0.8 ? 'ring' : d <= half + 6 ? 'sv' : null;
       if (mode === 'ring') this.hsv.h = ((Math.atan2(y, x) * 180) / Math.PI + 450) % 360;
       else if (mode === 'sv') {
@@ -968,13 +971,20 @@ export class UI {
       const right = z(innerWidth) - (parseFloat(getComputedStyle(this.colors).right) || 8);
       W = Math.round(Math.max(150, Math.min(240, right - z(this.cup.getBoundingClientRect().left))));
       this.colors.style.width = W + 'px';
-      this.wheel.style.width = this.wheel.style.height = W + 'px';
     }
-    const dpr = Math.min(3, devicePixelRatio || 1), S = Math.round(W * dpr);
+    // the canvas reaches a little beyond the wheel all round, so the scope on the ring is never cut at the edge;
+    // the wheel itself keeps its size and place
+    const P = STUDIO ? 16 : 0;
+    this.wheel.style.width = this.wheel.style.height = W + 2 * P + 'px';
+    this.wheel.style.margin = -P + 'px';
+    this.wheelFill = W / (W + 2 * P);
+    const dpr = udpr(3), S = Math.round(W * dpr), SP = Math.round((W + 2 * P) * dpr);
     const c = this.wheel;
-    if (c.width !== S) { c.width = c.height = S; }
+    if (c.width !== SP) { c.width = c.height = SP; }
     const g = ctx2d(c), R = S / 2, rin = R * 0.8;
-    g.clearRect(0, 0, S, S);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, SP, SP);
+    g.setTransform(1, 0, 0, 1, (SP - S) / 2, (SP - S) / 2);
     // hue ring with a bevel
     const cg = (g as any).createConicGradient ? g.createConicGradient(-Math.PI / 2, R, R) : null;
     if (cg) {
@@ -1021,21 +1031,30 @@ export class UI {
       if (k > half) { px *= half / k; py *= half / k; }
       ring(R + px, R + py, rgbStr(this.base));
     }
+    g.setTransform(1, 0, 0, 1, 0, 0);
     this.drawSwatches();
   }
+  /** The wheel's share of its canvas (the rest is room for the scope). */
+  private wheelFill = 1;
   private drawSwatches() {
     const cur = hex(this.app.color);
     this.shadesRow.replaceChildren();
-    for (const t of [0.82, 0.62, 0.42, 0.22, 0, -0.22, -0.42, -0.62, -0.82]) {
-      const c = roundRgb(shade(this.base, t)), h = hex(c);
-      const s = el('div', 'sw' + (h === cur ? ' sel' : ''));
+    // one square glows, never several: shades can repeat (every dark shade of black is black), so the colour's own
+    // place in the row wins, then the first that matches; a recent colour glows only when no shade does
+    const shades = [0.82, 0.62, 0.42, 0.22, 0, -0.22, -0.42, -0.62, -0.82].map((t) => roundRgb(shade(this.base, t)));
+    const hs = shades.map(hex), pick = hs[4] === cur ? 4 : hs.indexOf(cur);
+    for (let i = 0; i < shades.length; i++) {
+      const c = shades[i], h = hs[i];
+      const s = el('div', 'sw' + (i === pick ? ' sel' : ''));
       s.style.background = h;
       onTap(s, () => { this.app.useColor(c, true); this.drawSwatches(); });
       this.shadesRow.append(s);
     }
     this.recentRow.replaceChildren();
+    let lit = pick >= 0;
     for (const h of this.app.recent) {
-      const s = el('div', 'sw' + (h === cur ? ' sel' : ''));
+      const on = !lit && h === cur; if (on) lit = true;
+      const s = el('div', 'sw' + (on ? ' sel' : ''));
       s.style.background = h;
       onTap(s, () => { const c = parseHex(h); this.base = c; this.hsv = rgbToHsv(c); this.app.useColor(c); this.drawWheel(); });
       this.recentRow.append(s);
@@ -1163,9 +1182,15 @@ export class UI {
     if (STUDIO) {
       // right next to the "+" that opened it: above it when there is room, else just under it
       const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
-      m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
-      if (z(r.top) - h - 8 > 8) { m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px'; }
-      else { m.style.bottom = 'auto'; m.style.top = z(r.bottom) + 6 + 'px'; }
+      if (z(r.top) - h - 8 > 8) {
+        m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
+        m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px';
+      } else {
+        // no room above (a wide screen, a long list): beside the list, to its left, never over its rows
+        const L = this.layers.getBoundingClientRect();
+        m.style.right = z(innerWidth - L.left) + 8 + 'px';
+        m.style.bottom = 'auto'; m.style.top = Math.max(8, Math.min(z(innerHeight) - h - 8, z(r.top))) + 'px';
+      }
     }
   }
   private thumbSize() {
@@ -1173,7 +1198,7 @@ export class UI {
     return { W, H };
   }
   private thumbFor(l: Layer) {
-    const { W, H } = this.thumbSize(), dpr = Math.min(2, devicePixelRatio || 1);
+    const { W, H } = this.thumbSize(), dpr = udpr(2);
     let t = this.thumbs.get(l);
     if (!t || t.c.width !== Math.round(W * dpr)) { t = { c: makeCanvas(W * dpr, H * dpr), v: -1 }; this.thumbs.set(l, t); }
     if (t.v !== l.version) {
@@ -1447,7 +1472,8 @@ export class UI {
       // guides: the two middle lines, then squares, then none
       const grid = btn(I.pic('grid'));
       if (app.guides) grid.classList.add('on');
-      onTap(grid, () => { app.setGuides((app.guides + 1) % 3); this.refreshLayers(); });
+      // at once: only the button's own glow changes, the list is not built again
+      onTap(grid, () => { app.setGuides((app.guides + 1) % 3); grid.classList.toggle('on', !!app.guides); });
       // the glossy square in the colour in hand fills the background with it
       const fill = btn(I.tpic('bgfill'));
       onTap(fill, () => {

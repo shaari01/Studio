@@ -80,6 +80,18 @@ export async function tintedUrl(name: string, col: RGB): Promise<string> {
   return url;
 }
 
+/** Put a canvas with the same picture (and the same class) in place of the <img>. */
+function plainCanvas(im: HTMLImageElement) {
+  const name = im.dataset.plain!;
+  load(`ui/${name}.webp`).then((b) => {
+    if (!im.isConnected) return;
+    const c = makeCanvas(b.naturalWidth, b.naturalHeight);
+    ctx2d(c).drawImage(b, 0, 0);
+    c.className = im.className; c.dataset.plain = name; c.dataset.done = '1';
+    im.replaceWith(c);
+  }, () => {});
+}
+
 const plains = new Map<string, Promise<string>>();
 export function plainUrl(name: string) {
   let p = plains.get(name);
@@ -100,8 +112,9 @@ export function tintAll(root: ParentNode, col: RGB, now = false) {
   if (!now) { timer = window.setTimeout(() => tintAll(root, col, true), 90); return; }
   const t = ++token;
   let missed = false;
-  // dark pictures (the charcoal) are passed through a canvas: a phone's dark mode inverts dark picture files, not drawn ones
-  root.querySelectorAll<HTMLImageElement>('img[data-plain]').forEach((im) => { plainUrl(im.dataset.plain!).then((u) => { if (im.src !== u) im.src = u; }, () => {}); });
+  // dark pictures (the charcoal) are shown on a canvas, not as a picture: a tablet's or phone's dark mode inverts
+  // dark pictures (the black charcoal came out white), never what is drawn on a canvas
+  root.querySelectorAll<HTMLImageElement>('img[data-plain]').forEach((im) => { plainCanvas(im); });
   const all = [...root.querySelectorAll<HTMLImageElement>('img[data-tint]')].map(async (im) => {
     const url = await tintedUrl(im.dataset.tint!, col);
     if (!url.startsWith('data:')) missed = true;

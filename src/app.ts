@@ -119,7 +119,13 @@ export class App {
     this.view.fit(this.vw, this.vh, doc.w, doc.h, 1);
     // sounds already on the paper are drawn again once the speaker pictures are in
     speakersReady.then(() => { for (const l of this.doc.layers) if (l.media?.kind === 'audio') renderMedia(l); this.requestRender(); });
-    addEventListener('resize', () => { this.resize(); this.requestRender(); });
+    addEventListener('resize', () => {
+      // the first change of a burst remembers the screen as it was; the paper is fitted once the screen has settled
+      if (!this.adaptTimer) this.adaptFrom = { w: this.vw, h: this.vh };
+      this.resize(); this.requestRender();
+      clearTimeout(this.adaptTimer);
+      this.adaptTimer = window.setTimeout(() => { this.adaptTimer = 0; this.adapt(this.adaptFrom.w, this.adaptFrom.h); }, 260);
+    });
     this.bindInput();
     this.loop();
     setInterval(() => this.autosave(), 4000);
@@ -264,6 +270,32 @@ export class App {
       g.lineWidth = (main ? 1.3 : 0.9) * k; g.strokeStyle = main ? 'rgba(30,30,40,.6)' : 'rgba(30,30,40,.4)'; g.stroke();
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---------------------------------------------------------------- the screen turned or grew (Studio)
+  private adaptTimer = 0;
+  private adaptFrom = { w: 0, h: 0 };
+  /** Upright ⇄ on its side, or full screen taken: an untouched paper takes the new screen's size; a painting is
+   *  shown whole again when the screen turns. A keyboard (the height alone shrinking) changes nothing. */
+  private adapt(w0: number, h0: number) {
+    const w = this.vw, h = this.vh;
+    const turned = (w > h) !== (w0 > h0), grew = w !== w0 || h > h0 + 40;
+    if (!turned && !grew) return;
+    const doc = this.doc;
+    if (STUDIO && !this.history.canUndo && !this.history.canRedo && !this.float && !this.resizeMode && doc.layers.every((l) => this.isBlankLayer(l))) {
+      const s = defaultSize();
+      if (s.w !== doc.w || s.h !== doc.h) {
+        this.clearShield(false);
+        for (const l of doc.layers) { l.canvas.width = s.w; l.canvas.height = s.h; l.touch(); }
+        doc.w = s.w; doc.h = s.h;
+        this.engine.resize(); doc.emit('resize'); doc.emit('layers');
+      }
+      this.view.fit(w, h, doc.w, doc.h, 1);
+    } else if (turned) this.view.fit(w, h, doc.w, doc.h, 0.96);
+    else return;
+    if (turned) this.ui.closePanels();
+    this.ui.refreshLayers();
+    this.requestRender();
   }
 
   // ---------------------------------------------------------------- the broom (Studio)
