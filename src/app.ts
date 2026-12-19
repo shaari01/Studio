@@ -263,11 +263,10 @@ export class App {
       for (const x of main ? xs.slice(0, 1) : xs.slice(1)) { g.moveTo(x, 0); g.lineTo(x, H); }
       for (const y of main ? ys.slice(0, 1) : ys.slice(1)) { g.moveTo(0, y); g.lineTo(W, y); }
     };
-    // a dark line in a light halo: seen on any paper
+    // fine and quiet, in the blue of the guides in design programs; the middle lines a touch clearer than the squares
     for (const main of [true, false]) {
       lines(main);
-      g.lineWidth = (main ? 3 : 2.4) * k; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
-      g.lineWidth = (main ? 1.3 : 0.9) * k; g.strokeStyle = main ? 'rgba(30,30,40,.6)' : 'rgba(30,30,40,.4)'; g.stroke();
+      g.lineWidth = (main ? 1.1 : 0.8) * k; g.strokeStyle = main ? 'rgba(0,140,255,.5)' : 'rgba(0,140,255,.3)'; g.stroke();
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
   }

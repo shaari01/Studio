@@ -336,6 +336,13 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 #toolgrid .ib :is(img, canvas).pic { width: 92%; height: calc(var(--rowh) - 4px); object-fit: contain;
   filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 3px 5px rgba(0,0,0,.18)); }
 #toolgrid .ib.on :is(img, canvas).pic { transform: translateX(-4px) scale(1.06); filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(255,190,70,.95)); }
+/* every tool as long as the others, as in the artist's catalogue: the airbrush, tall with its cup, keeps the same length
+   and stands taller than its row */
+#toolgrid .ib.t-airbrush :is(img, canvas).pic { height: calc(var(--rowh) * 1.75); margin: calc(var(--rowh) * -.375) 0; }
+/* a tablet on its side: the sponge and the eraser each have a row of their own */
+.wide #toolgrid .pair { display: contents; }
+.wide #toolgrid .pair .ib { width: 100%; height: calc(var(--rowh) * 1.35); flex: none; }
+.wide #toolgrid .pair .ib :is(img, canvas).pic { width: 80%; height: 100%; }
 #toolgrid .pair { display: flex; height: calc(var(--rowh) + 6px); flex: none; }
 #toolgrid .pair .ib { width: 50%; height: 100%; }
 #toolgrid .pair .ib :is(img, canvas).pic { width: 94%; height: 94%; }
@@ -415,6 +422,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #colors .swrow { margin-top: 8px; }
 .studio #addmenu { padding: 0; }
 .studio #addmenu .subpick { border-top: 0; }
+/* a tablet: the + menu's pictures a little smaller, beside the list */
+.tab #addmenu .ib { --btn: 48px; --ico: 38px; }
+.tab #addmenu .subpick { gap: 12px; }
 
 /* ------------------------------------------------ the tools as painted: clear and bright, no dark shade around them */
 #toolgrid { padding: 0 8px; }
@@ -590,3 +600,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #colors .sw { transition: transform .12s ease; }
 .studio #colors .sw.sel { outline: none; transform: scale(1.18); z-index: 1;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 3px rgba(0,0,0,.25), 0 0 5px 1px rgba(255,200,90,.95), 0 0 12px 3px rgba(255,180,60,.6); }
+/* the list scrolls, and a scrolling box cuts whatever passes its edges: it reaches a little beyond its rows all round
+   (without moving them), so their shadows and the glow of the chosen one show whole */
+.studio .llist { padding: 6px 12px 14px; margin: -6px -12px -14px; }
+/* each layer's own colour: a faint wash over its row (as in design programs), never hiding that the row is see-through */
+.studio .lrow:not(.bg) { background-image: linear-gradient(hsla(var(--tag), 80%, 62%, .17), hsla(var(--tag), 80%, 62%, .17)); }
+.studio .lrow.sel:not(.bg) { background-image: linear-gradient(hsla(var(--tag), 85%, 60%, .15), hsla(var(--tag), 85%, 60%, .15)); }

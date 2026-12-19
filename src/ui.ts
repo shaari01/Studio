@@ -1,6 +1,6 @@
 // Text-free interface: tool column, colour drop, size/opacity pads and glass panels.
 import type { App } from './app';
-import { Layer, Cmd } from './doc';
+import { Layer, Cmd, hueFor } from './doc';
 import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps } from './brushes';
 import { previewStroke, Tool, Painter, PenWalker } from './stroke';
 import { STUDIO } from './config';
@@ -67,7 +67,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -164,6 +164,7 @@ export class UI {
     const pair = el('div', 'pair');
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
+      b.classList.add('t-' + t);
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
       (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
@@ -229,7 +230,13 @@ export class UI {
   private placeToolPanel() {
     if (!this.cup) return;
     const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    const colw = 90, rowh = Math.max(24, Math.min(34, Math.floor((z(innerHeight) * 0.5 - 12) / 12)));
+    // a tablet on its side: the tools and their list reach from the top of the screen down to the dock, the sponge and
+    // the eraser each on a row of its own; otherwise half the height, as on the phone
+    const wide = K > 1 && innerWidth > innerHeight;
+    this.root.classList.toggle('wide', wide);
+    const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
+    const colw = 90, rowh = wide ? Math.max(24, Math.min(44, Math.floor(avail / 14))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
+    if (wide) st.setProperty('--listh', Math.round(avail) + 'px'); else st.removeProperty('--listh');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
     // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
@@ -1182,7 +1189,8 @@ export class UI {
     if (STUDIO) {
       // right next to the "+" that opened it: above it when there is room, else just under it
       const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
-      if (z(r.top) - h - 8 > 8) {
+      // on a tablet always beside the list, to its left; on a phone above the + when there is room
+      if (K === 1 && z(r.top) - h - 8 > 8) {
         m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
         m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px';
       } else {
@@ -1236,6 +1244,8 @@ export class UI {
     for (let i = doc.layers.length - 1; i >= 0; i--) {
       const l = doc.layers[i];
       const row = el('div', 'lrow' + (i === doc.active || this.app.floatHas(l) ? ' sel' : '') + (l.visible ? '' : ' hidden'));
+      // each layer wears a faint wash of its own colour, as in design programs: the row stays see-through
+      if (STUDIO) row.style.setProperty('--tag', String(hueFor(doc, l)));
       if (STUDIO) {
         const tw = el('div', 'tw'); tw.append(this.thumbFor(l));
         const k = UI.kindOf(l);
@@ -1282,12 +1292,13 @@ export class UI {
     bg.append(bd);
     onTap(bg, () => {
       this.app.commitFloat();
+      // the first tap chooses the background and shows its buttons at once; a tap on it again puts them away
       if (doc.active === -1) { this.menuFor = this.menuFor === 'bg' ? null : 'bg'; }
-      else { doc.active = -1; this.menuFor = null; this.app.startResize(); }
+      else { doc.active = -1; this.menuFor = 'bg'; this.app.startResize(); }
       this.refreshLayers();
     });
     this.llist.append(bg);
-    if (this.menuFor === 'bg') this.llist.append(this.bgMenu());
+    if (this.menuFor === 'bg') this.llist.append(this.bgMenu()); else this.bgMenuBorn = 0;
     this.llist.scrollTop = keep;
     if (STUDIO) requestAnimationFrame(() => this.placeBar());
   }
@@ -1455,16 +1466,21 @@ export class UI {
     m.append(dup, eye, lock, del);
     return m;
   }
+  private bgMenuBorn = 0;
   private bgMenu() {
     const app = this.app, doc = app.doc;
     const m = el('div', 'lmenu');
-    const eye = btn(I.iconEye(doc.bgVisible)); onTap(eye, () => { doc.bgVisible = !doc.bgVisible; doc.emit('layers'); this.refreshLayers(); });
+    // the buttons show at the first tap on the background; a second tap out of habit, landing where they now stand,
+    // must not press one of them
+    const born = this.bgMenuBorn ||= performance.now(), early = () => performance.now() - born < 380;
+    const eye = btn(I.iconEye(doc.bgVisible)); onTap(eye, () => { if (early()) return; doc.bgVisible = !doc.bgVisible; doc.emit('layers'); this.refreshLayers(); });
     if (STUDIO) {
       // the broom: the first sweep takes every layer away (two fingers bring them back); the second starts afresh,
       // white paper the size of the screen; then the clean tools stand in its place: nothing left to sweep
       const fresh = app.pristine();
       const broom = btn(I.pic(fresh ? 'ready' : 'broom'));
       onTap(broom, () => {
+        if (early()) return;
         if (app.pristine()) { app.view.fit(app.vw, app.vh, doc.w, doc.h, 1); app.requestRender(); return; }
         if (app.swept()) app.restart(); else app.sweep();
         this.refreshLayers();
@@ -1473,10 +1489,11 @@ export class UI {
       const grid = btn(I.pic('grid'));
       if (app.guides) grid.classList.add('on');
       // at once: only the button's own glow changes, the list is not built again
-      onTap(grid, () => { app.setGuides((app.guides + 1) % 3); grid.classList.toggle('on', !!app.guides); });
+      onTap(grid, () => { if (early()) return; app.setGuides((app.guides + 1) % 3); grid.classList.toggle('on', !!app.guides); });
       // the glossy square in the colour in hand fills the background with it
       const fill = btn(I.tpic('bgfill'));
       onTap(fill, () => {
+        if (early()) return;
         const before = doc.bgColor, after = hex(app.color);
         const apply = (c: string) => { doc.bgColor = c; doc.emit('layers'); this.refreshLayers(); };
         apply(after);

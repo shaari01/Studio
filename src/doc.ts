@@ -27,6 +27,8 @@ export class Layer {
   drawnAt?: number;
   /** What was brought onto it from the device or the + menu (image, table, audio, video, anim, pdf, note, text): its mark in the layers list. */
   kind?: string;
+  /** Its colour in the layers list (a hue, 0–360): a faint wash that tells the layers apart at a glance. */
+  hue?: number;
   constructor(w: number, h: number) {
     this.canvas = makeCanvas(w, h);
     this.ctx = ctx2d(this.canvas);
@@ -121,4 +123,19 @@ export function replaceLayerPixels(l: Layer, img: ImageData) {
   }
   l.ctx.putImageData(img, 0, 0);
   l.touch();
+}
+
+/** A hue for a layer that has none: of 24 evenly spread hues, the one farthest from the hues already in the list
+ *  (the first is a light blue), so neighbouring layers never look alike. */
+export function hueFor(doc: Doc, l: Layer) {
+  if (l.hue !== undefined) return l.hue;
+  const used = doc.layers.filter((o) => o !== l && o.hue !== undefined).map((o) => o.hue!);
+  let best = 205, bd = -1;
+  for (let i = 0; i < 24; i++) {
+    const h = (205 + i * 15) % 360;
+    const d = used.length ? Math.min(...used.map((u) => { const x = Math.abs(u - h) % 360; return Math.min(x, 360 - x); })) : 360 - i;
+    if (d > bd) { bd = d; best = h; }
+  }
+  l.hue = best;
+  return best;
 }

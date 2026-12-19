@@ -33,7 +33,7 @@ const get = <T>(k: string) => tx<T>('readonly', (s) => s.get(k) as IDBRequest<T>
 
 interface Meta {
   w: number; h: number; bgColor: string; bgVisible: boolean; active: number;
-  layers: { key: string; visible: boolean; locked: boolean; opacity: number; name?: string; kind?: string; text?: import('./text').TextSpec;
+  layers: { key: string; visible: boolean; locked: boolean; opacity: number; name?: string; kind?: string; hue?: number; text?: import('./text').TextSpec;
     media?: { kind: import('./media').MediaKind; m: number[]; w: number; h: number; color?: { r: number; g: number; b: number } };
     /** a picture kept whole: its own pixels under `okey`, and its place */
     obj?: { okey: string; m: number[] } }[];
@@ -62,7 +62,7 @@ export async function saveDoc(doc: Doc) {
         }
         live.add(s.key);
         const m = l.media.m;
-        metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, media: { kind: l.media.kind, m: [m.a, m.b, m.c, m.d, m.e, m.f], w: l.media.w, h: l.media.h, color: l.media.color } });
+        metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, hue: l.hue, media: { kind: l.media.kind, m: [m.a, m.b, m.c, m.d, m.e, m.f], w: l.media.w, h: l.media.h, color: l.media.color } });
         continue;
       }
       if (!s || s.version !== l.version || l.canvas.width !== doc.w) {
@@ -85,7 +85,7 @@ export async function saveDoc(doc: Doc) {
         }
         if (okey) { live.add(okey); obj = { okey, m: [o.m.a, o.m.b, o.m.c, o.m.d, o.m.e, o.m.f] }; }
       }
-      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, text: freeOf(l) === 'text' ? l.text : undefined, obj });
+      metaLayers.push({ key: s.key, visible: l.visible, locked: l.locked, opacity: l.opacity, name: l.name, kind: l.kind, hue: l.hue, text: freeOf(l) === 'text' ? l.text : undefined, obj });
     }
     const meta: Meta = { w: doc.w, h: doc.h, bgColor: doc.bgColor, bgVisible: doc.bgVisible, active: doc.active, layers: metaLayers };
     await put('meta', meta);
@@ -111,6 +111,7 @@ export async function loadDoc(): Promise<Doc | null> {
       l.visible = m.visible; l.locked = m.locked; l.opacity = m.opacity ?? 1;
       if (m.name) l.name = m.name;
       if (m.kind) l.kind = m.kind;
+      if (typeof m.hue === 'number') l.hue = m.hue;
       if (m.text) l.text = m.text;
       const blob = await get<Blob>(m.key);
       if (blob && m.media) {
