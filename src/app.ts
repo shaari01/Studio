@@ -83,7 +83,7 @@ export class App {
     // a family that this app does not have (charcoal in Sketch) falls back to the first brush
     const def = (g: number, i: number) => (BRUSHES.filter((b) => fam(b) === g)[i] ?? BRUSHES[0]).id;
     const defaults: Record<Tool, ToolSet> = {
-      pen: { brush: -1, size: 14, opacity: 1, smooth: 0.66 },
+      pen: { brush: -1, size: 14, opacity: 1, smooth: STUDIO ? 1 : 0.66 },
       brush: { brush: STUDIO ? def(0, 0) : def(1, 6), size: 10, opacity: 1, smooth: 0.62 },
       pastel: { brush: def(4, 0), size: 22, opacity: 0.95, smooth: 0.5 },
       charcoal: { brush: def(10, 0), size: 18, opacity: 1, smooth: 0.5 },
@@ -108,6 +108,8 @@ export class App {
       if (!b || (STUDIO && !TOOL_GROUPS[t].includes(fam(b)))) this.tools[t].brush = defaults[t].brush;
     }
     if (!KNIVES[this.tools.knife.brush]) this.tools.knife.brush = 0;
+    // Studio: the pen starts fully smooth (the artist's choice). A pen still at the old default moves to it once.
+    if (STUDIO && !prefs.load('penSmooth', false)) { if (this.tools.pen.smooth === 0.66) this.tools.pen.smooth = 1; prefs.save('penSmooth', true); prefs.save('tools', this.tools); }
     // paint is laid opaque now: earlier versions kept it slightly see-through
     if (!prefs.load('opaquePaint', false)) { this.tools.paint.opacity = 1; delete (this.tools.paint as any).mem; prefs.save('opaquePaint', true); }
     const sp: any = prefs.load('pen', {});

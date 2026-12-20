@@ -628,3 +628,11 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .wide #addmenu .a-table { order: 4; } .wide #addmenu .a-addimg { order: 5; } .wide #addmenu .a-video { order: 6; }
 .wide #addmenu .a-audio { order: 7; }
 .wide #addmenu .subpick { position: absolute; right: 100%; top: var(--subtop, 0); padding: 0 6px 0 0; gap: 6px; }
+
+/* the settings' marks wear the colour in hand (the palette's, black for charcoal), as the samples and the tools do:
+   the rough/smooth rail and its two marks, the pen's dial and needle, and its breadth rail and marks */
+.studio #brushes { --ink: #8a2a6a; --inkl: color-mix(in srgb, var(--ink) 40%, #fff); }
+.studio #brushes .stab svg path:nth-child(2), .studio .nibrow.breadth .thin path, .studio .nibrow.breadth .thick path { stroke: var(--ink); }
+.studio #brushes .track .rail, .studio #brushes .track.tilt .rail { background: var(--ink); background: linear-gradient(90deg, var(--inkl), var(--ink)); }
+.studio #brushes .dial::before { background: var(--ink); background: conic-gradient(from 90deg, var(--ink), var(--inkl) 25%, var(--ink) 50%, var(--inkl) 75%, var(--ink)); }
+.studio #brushes .dial .nib { background: var(--ink); }

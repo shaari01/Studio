@@ -700,6 +700,8 @@ export class UI {
     const t = this.app.tool;
     this.knob.style.left = this.app.set.smooth * 100 + '%';
     this.brushes.dataset.tool = t;
+    // the settings' marks (rough/smooth, the dial, breadth) wear the colour in hand, as the samples do
+    if (STUDIO) this.brushes.style.setProperty('--ink', rgbStr(this.app.inkColor()));
     const stamps = STUDIO && t === 'sponge';
     const lists = STUDIO ? !stamps && (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
