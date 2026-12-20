@@ -804,7 +804,7 @@ export class UI {
     // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
     if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
-    const dpr = udpr(2), H = 76;
+    const dpr = udpr(2), H = STUDIO ? 124 : 76;
     const pc = this.penPrev; pc.className = 'penprev';
     box.append(pc);
     // the sample is drawn at the size it is shown, so it is never stretched
@@ -828,14 +828,58 @@ export class UI {
       fitPrev();
       const g = ctx2d(pc); g.clearRect(0, 0, pc.width, pc.height);
       if (STUDIO) {
-        // the artist's own wave (~), as he drew it, in the colour in hand: fitted whole, never stretched
-        const im = this.penWave();
-        if (!im) return;
-        const k = Math.min((pc.width * 0.94) / im.naturalWidth, (pc.height * 0.8) / im.naturalHeight);
-        const w = im.naturalWidth * k, h = im.naturalHeight * k;
-        g.drawImage(im, (pc.width - w) / 2, (pc.height - h) / 2, w, h);
-        g.globalCompositeOperation = 'source-in'; g.fillStyle = rgbStr(app.color); g.fillRect(0, 0, pc.width, pc.height);
-        g.globalCompositeOperation = 'source-over';
+        // the calligrapher's measure: the artist's wave (~), and under it two dots, corner to corner, over a straight
+        // line, all written by the one nib as it is set, so the line's ends slant as the dots' sides do. A dot is one press of the nib's full breadth, so it is a square on the
+        // nib's angle (a rhombus standing on its point at 45°); the line shows how thick the angle makes a level
+        // stroke, and the wave how it swells and thins on a curve: as thick as the line at its middle, pointed at both ends.
+        const o = app.pen, hp = H * dpr, gap = hp * 0.07, th0 = 0.035 + 0.3 * o.tilt;
+        const ww = pc.width * 0.62, amp = ww * 0.171; // the wave's width and rise, in the proportions of his drawing
+        // one size for every angle, and fixed bands, so turning the dial never moves or resizes anything
+        const L = Math.max(4, (hp * 0.88 - 1.6 * gap - amp) / ((1 - 0.5 * o.tilt) * (2 + Math.SQRT2) + 2 * th0));
+        const len = L * (1 - 0.5 * o.tilt), th = L * th0;
+        const a = (o.preset === 1 ? 0 : o.angle) * Math.PI / 180, ux = Math.cos(a) * len, uy = Math.sin(a) * len;
+        const mx = -Math.sin(a) * len, my = Math.cos(a) * len; // the press: across the nib, its full breadth
+        const dw = Math.abs(ux) + Math.abs(mx); // one dot's width
+        // how thick the nib writes going in direction f (radians)
+        const across = (f: number) => len * Math.abs(Math.sin(a - f)) + th * Math.abs(Math.cos(a - f));
+        const lineT = () => across(0);
+        const bD = len * Math.SQRT2, bW = amp + len + th, bL = len + th;
+        const top = (pc.height - (bW + gap + bD + gap * 0.6 + bL)) / 2, cx = pc.width / 2;
+        const pen = () => new PenWalker(new Painter({ brush: PEN_BRUSH, color: app.color, size: L, flow: 1 }, g, null), { ...o, preset: 0, size: L, isPen: false, docPerScreen: 1 });
+        // two dots, corner to corner, right over the line they measure
+        for (const i of [-0.5, 0.5]) {
+          const x = cx + i * dw, y = top + bW + gap + bD / 2, w = pen();
+          w.feed({ x: x - mx / 2, y: y - my / 2, p: 1, tilt: 0, az: 0 });
+          w.feed({ x: x + mx / 2, y: y + my / 2, p: 1, tilt: 0, az: 0 });
+        }
+        // the wave: the nib as set along its length, narrowing to nothing at both ends, and eased at its middle to
+        // write exactly the line's thickness there
+        const wy = top + (bW - amp) / 2, wx = cx - ww / 2;
+        const at = (t: number) => { const q = sample(t); return { x: wx + ww * q.x, y: wy + amp * q.y }; };
+        const m0 = at(0.49), m1 = at(0.51);
+        const kmid = Math.min(4, Math.max(0.2, across(0) / Math.max(1e-3, across(Math.atan2(m1.y - m0.y, m1.x - m0.x)))));
+        // a smooth outline: at each point as thick as the nib writes that way, eased to the line's thickness at the
+        // middle, narrowing to a point at both ends
+        const N = 160, up: { x: number; y: number }[] = [], dn: { x: number; y: number }[] = [];
+        const P = [...Array(N + 1)].map((_, i) => {
+          const t = i / N, q = at(t), q0 = at(Math.max(0, t - 0.01)), q1 = at(Math.min(1, t + 0.01));
+          const f = Math.atan2(q1.y - q0.y, q1.x - q0.x);
+          return { t, q, f, w: across(f) * (1 + (kmid - 1) * Math.exp(-(((t - 0.5) / 0.2) ** 2))) };
+        });
+        // the breadth eased along the stroke, so the hand's turn reads as one swell, never a ripple
+        const R = 36, ws = P.map((_, i) => { let sw = 0, sk = 0; for (let j = -R; j <= R; j++) { const k = Math.exp(-((j / (R / 2)) ** 2)), p = P[Math.min(N, Math.max(0, i + j))]; sw += p.w * k; sk += k; } return sw / sk; });
+        const fix = lineT() / Math.max(1e-3, ws[N / 2]); // exactly the line's thickness at the middle
+        P.forEach(({ t, q, f }, i) => {
+          const nx = -Math.sin(f), ny = Math.cos(f), hw = Math.max(0.4 * dpr, ws[i] * fix * Math.pow(Math.sin(Math.PI * t), 1.2)) / 2;
+          up.push({ x: q.x + nx * hw, y: q.y + ny * hw }); dn.push({ x: q.x - nx * hw, y: q.y - ny * hw });
+        });
+        g.fillStyle = rgbStr(app.color); g.beginPath();
+        up.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+        for (let i = dn.length - 1; i >= 0; i--) g.lineTo(dn[i].x, dn[i].y);
+        g.closePath(); g.fill();
+        const ly = top + bW + gap + bD + gap * 0.6 + bL / 2, half = ww / 2, w = pen();
+        w.feed({ x: cx - half, y: ly, p: 1, tilt: 0, az: 0 });
+        w.feed({ x: cx + half, y: ly, p: 1, tilt: 0, az: 0 });
         return;
       }
       const size = H * dpr * 0.24;
@@ -993,16 +1037,6 @@ export class UI {
     this.wheel.addEventListener('pointerdown', (e) => { this.wheel.setPointerCapture(e.pointerId); pick(e, true); });
     this.wheel.addEventListener('pointermove', (e) => { if (this.wheel.hasPointerCapture(e.pointerId)) pick(e); });
     this.wheel.addEventListener('pointerup', () => { mode = null; this.app.useColor(this.app.color, true); });
-  }
-  private wave: HTMLImageElement | null = null;
-  /** The pen's sample picture, once it is in (the pen's list is drawn again when it arrives). */
-  private penWave() {
-    if (!this.wave) {
-      this.wave = new Image();
-      this.wave.onload = () => { if (this.brushes.classList.contains('open') && this.app.tool === 'pen') this.fillOptions(); };
-      this.wave.src = 'ui/pen-wave.webp';
-    }
-    return this.wave.complete && this.wave.naturalWidth ? this.wave : null;
   }
   private scope: HTMLImageElement | null = null;
   /** The scope picture, once it is in (the wheel is drawn again when it arrives). */
