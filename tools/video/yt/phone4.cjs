@@ -37,7 +37,7 @@ const CSS = `
   const APP = 'data:image/png;base64,' + (await p.screenshot()).toString('base64');
   await p.evaluate(({ ICON, HAND, APP }) => {
     const yt = document.createElement('div'); yt.id = 'yt';
-    yt.innerHTML = `<div id="yt-home"><div class="dk"></div><div id="yt-me"><img src="${ICON}"></div><div id="yt-name">ستوديو الفنون</div></div>
+    yt.innerHTML = `<div id="yt-home"><div class="dk"></div><div id="yt-me"><img src="${ICON}"></div><div id="yt-name">ستوديو</div></div>
       <div id="yt-launch"><img src="${APP}"></div><div id="yt-ring"></div><img id="yt-hand" src="${HAND}">`;
     document.body.append(yt);
     const home = document.getElementById('yt-home');

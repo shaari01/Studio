@@ -121,8 +121,8 @@
   // a still finger held while the other hand works: 👉 from the left, its word under it
   // the left hand's thumb (Shift), or its thumb and forefinger (Shift + Alt), resting high on the screen
   // a still finger (Shift) or two (Shift + Alt) 👉 from the left, high on the screen, the word under it
-  const REST1 = [[118, 40, 5]], REST2 = [[118, 30, 5], [118, 52, 6]];
-  const TAG1 = { t: 'Shift', s: 'نقر مطوّل على الشاشة', x: 70, y: 76 }, TAG2 = { t: 'Shift + Alt', s: 'نقر مطوّل بإصبعين', x: 70, y: 76 };
+  const REST1 = [[64, 196, 5]], REST2 = [[64, 186, 5], [64, 208, 6]];
+  const TAG1 = { t: 'Shift', s: 'نقر مطوّل على الشاشة', x: 92, y: 226 }, TAG2 = { t: 'Shift + Alt', s: 'نقر مطوّل بإصبعين', x: 98, y: 230 };
   const restHand = (rest, k = rest.length) => ({ k, x: rest[0][0], y: rest.reduce((s, r) => s + r[1], 0) / rest.length, up: false, flip: false });
   async function shape2(from, to, rest, tag, restK = 1) {
     const hs = [{ k: 1, x: from[0], y: from[1], up: true }];
@@ -159,11 +159,12 @@
     out.push(pts[pts.length - 1]);
     return out;
   };
-  async function sprayC(pts, every = 3) {
-    const P = curvePts(pts, 36);
+  async function sprayC(pts, every = 3, dwell = 0) {
+    // with a dwell, steps of about 8 px: a slower finger that moves too little is read as a long press (the colour picker)
+    const P = curvePts(pts, dwell ? 18 : 36);
     await handIn([{ k: 1, x: P[0][0], y: P[0][1], up: true }], null); await F(3); st.hands[0].press = true;
     await TI('touchStart', [[P[0][0], P[0][1], 9]]);
-    for (let i = 1; i < P.length; i++) { await TI('touchMove', [[P[i][0], P[i][1], 9]]); if (i % every === 0) { setHand(...P[i]); await snap(); } }
+    for (let i = 1; i < P.length; i++) { await TI('touchMove', [[P[i][0], P[i][1], 9]]); if (dwell) await wait(dwell); if (i % every === 0) { setHand(...P[i]); await snap(); } }
     await TI('touchEnd', []); st.hands[0].press = false; setHand(...P[P.length - 1]); await F(3);
   }
   // a row held a moment, lifted, and carried down to another place in the list
@@ -177,7 +178,7 @@
   }
 
   // ---------------------------------------------------------------- intro
-  st.card = `<div class="vocard"><img src="${ICON}" style="width:180px;height:auto;border-radius:40px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))"><h1 style="margin-top:22px">ستوديو الفنون</h1></div>`;
+  st.card = `<div class="vocard"><img src="${ICON}" style="width:180px;height:auto;border-radius:40px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))"><h1 style="margin-top:22px">ستوديو</h1></div>`;
   st.cardOp = 1; await F(55); await tween(12, (e) => { st.cardOp = 1 - e; }); st.card = ''; await F(10);
   await app(() => { window.__app.doc.layers[0].__tag = 'base'; });
 
@@ -206,7 +207,7 @@
     const at = (e) => { const d = d0 * (1 + (k - 1) * e - 0.32 * Math.sin(Math.PI * e)), m = [c0[0] + (c1[0] - c0[0]) * e, c0[1] + (c1[1] - c0[1]) * e];
       return [[m[0] - u[0] * d / 2, m[1] - u[1] * d / 2, 0], [m[0] + u[0] * d / 2, m[1] + u[1] * d / 2, 1]]; };
     let p = at(0);
-    await handIn([{ k: 7, x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }], W({ t: 'تحجيم', s: 'بإصبعين', cx: 180, y: 520 }));
+    await handIn([{ k: 7, x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }], W({ t: 'تحجيم', s: 'بإصبعين' }));
     await F(10); st.hands[0].press = true;
     await TI('touchStart', p);
     for (let i = 1; i <= 40; i++) { p = at(ease(i / 40)); await TI('touchMove', p); Object.assign(st.hands[0], { x: p[0][0], y: p[0][1], q: [p[1][0], p[1][1]] }); await snap(); }
@@ -220,40 +221,6 @@
     const gb = await RS('#layers .lmenu button'); if (gb.length >= 3) await tap(gb[2], N, 1, 8, 14); }
   await app(() => { const a = window.__app; if (a.resizeMode) a.endResize(); });
   await quiet(); await F(6);
-  // a sound on the white paper: the speaker plays with its waves, then stops; the layer away
-  await openLayers2();
-  { const hd = await layersHead(); await tap(hd[2], N, 1, 10, 12); }
-  {
-    const adds = await RS('#addmenu > button');
-    page.once('filechooser', (fc) => fc.setFiles(path.join(V, 'media2', 'studio-clip.mp3')));
-    await tap(adds[7], N, 1, 10, 6);
-    await wait(1500); await F(10);
-  }
-  await app(() => { const a = window.__app; const l = a.doc.layers.find((l) => l.media && !l.__tag); if (l) l.__tag = 'sound'; });
-  await say('sound in');
-  await quiet(); await F(6);
-  {
-    const sp = await app(() => { const a = window.__app, L = a.doc.layers.findIndex((l) => l.__tag === 'sound'); let xs = [], ys = [];
-      for (let y = 60; y < 600; y += 6) for (let x = 6; x < 356; x += 6) { const p = a.view.toDoc(x, y); if (a.mediaLayerAt(p.x, p.y) === a.doc.layers[L]) { xs.push(x); ys.push(y); } }
-      return xs.length ? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } : null; });
-    console.log('speaker at', JSON.stringify(sp));
-    if (sp) {
-      await tap(sp, N, 1, 10, 6, [sp.x - sp.w * 0.3, sp.y]); await wait(300);
-      for (let i = 0; i < 9; i++) { await wait(120); await F(8); }
-      await tap(sp, N, 1, 8, 6, [sp.x - sp.w * 0.3, sp.y]); await wait(300); await F(30);
-    }
-  }
-  await openLayers2();
-  {
-    let r = await rowOf(await idx('sound'));
-    await tap(r, N, 1, 10, 6); await wait(400); await F(4);
-    r = await rowOf(await idx('sound'));
-    await tap(r, N, 1, 8, 6); await wait(450); await F(6);
-    const mb = await RS('#layers .lmenu button');
-    if (mb.length) await tap(mb[mb.length - 1], N, 1, 12, 14);
-  }
-  await quiet(); await F(6);
-  await say('sound away');
   // a new layer
   await addLayer();
   await tagActive('pencil'); await quiet(); await F(4);
@@ -422,8 +389,8 @@
   { const b = await R('#layers .tapshield'); if (b) await tap(b, W({ t: 'إلغاء', s: 'النقر على الدرع', cx: 90 }), 1, 14, 18); }
   await quiet(); await F(6);
   // the hand taps high on the square, so the dark leaves it takes away and brings back are in plain sight below it
-  await multiTap(2, [180, 186], W({ t: 'تراجع', s: 'النقر بإصبعين', y: 520 })); await handOut();
-  await multiTap(3, [180, 186], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع', y: 520 })); await handOut();
+  await multiTap(2, [180, 186], W({ t: 'تراجع', s: 'النقر بإصبعين' })); await handOut();
+  await multiTap(3, [180, 186], W({ t: 'تقدّم', s: 'النقر بثلاثة أصابع' })); await handOut();
   await say('front');
   cp(7);
 
@@ -570,10 +537,14 @@
   await pickTool(6, N);
   { const bl = await RS('#brushes .bbody .blist > *'); console.log('air brushes', bl.length); if (bl.length) await tap(bl[0], N, 1, 12, 12); }
   await quiet(); await F(4);
-  await colour(40, 0.04, 0.02, N, { r: 255, g: 246, b: 226 });
+  await colour(45, 0.95, 0.1, N, { r: 250, g: 196, b: 48 });
   await knob('.knob2.cube', -50, 0, N);
-  await app(() => { const a = window.__app; a.tools.airbrush.opacity = 0.5; a.tools.airbrush.size = 34 * a.dpr; a.ui.refreshPads(); return [a.tools.airbrush.size, a.tools.airbrush.opacity]; }).then((v) => console.log('air', v));
-  await sprayC([[104, 322], [180, 314], [256, 322]], 2);
+  await app(() => { const a = window.__app; a.tools.airbrush.opacity = 0.85; a.tools.airbrush.size = 40 * a.dpr; a.ui.refreshPads(); return [a.tools.airbrush.size, a.tools.airbrush.opacity]; }).then((v) => console.log('air', v));
+  // slowly, so the airbrush lays its colour: three passes through the words, gold on the letters only
+  await sprayC([[104, 342], [180, 336], [256, 342]], 1, 60);
+  await sprayC([[256, 340], [180, 334], [104, 340]], 1, 60);
+  await sprayC([[104, 392], [180, 386], [256, 392]], 1, 60);
+  await sprayC([[256, 396], [180, 390], [104, 396]], 1, 60);
   await handOut(); await F(10);
   await openLayers2();
   { const b = await R('#layers .tapshield'); if (b) await tap(b, W({ t: 'إلغاء', s: 'النقر على الدرع', cx: 90 }), 1, 14, 18); }
@@ -663,7 +634,7 @@
   console.log('outro', n);
   // ---------------------------------------------------------------- outro
   st.card = `<div class="vocard"><img src="${ICON}" style="width:150px;height:auto;border-radius:34px;filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))">
-    <h1 style="margin-top:16px">ستوديو الفنون</h1><div class="bar" style="margin-top:30px;width:auto;justify-content:center">shaari01.github.io/Studio</div></div>`;
+    <h1 style="margin-top:16px">ستوديو</h1><div class="bar" style="margin-top:30px;width:auto;justify-content:center">shaari01.github.io/Studio</div></div>`;
   await tween(14, (e) => { st.cardOp = e; }); await F(75);
   console.log('frames', n);
   await browser.close();

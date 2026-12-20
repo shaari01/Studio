@@ -125,10 +125,13 @@ const CSS = `
       if (s.lab && (s.hands.length || s.lab.y != null)) {
         const lw = lab.offsetWidth, lh = lab.offsetHeight;
         const tip = s.hands[s.lab.h ?? 0] || s.hands[0] || { x: 180, y: 320 };
-        let cx = s.lab.cx ?? tip.x;
+        // the word always right over its hand(s): over the finger, or between two hands
+        const hs = s.hands.filter((h) => h.k < 5);
+        let cx = hs.length > 1 ? hs.reduce((t, h) => t + h.x, 0) / hs.length : tip.x;
         cx = Math.max(10 + lw / 2, Math.min(350 - lw / 2, cx));
-        let top = s.lab.y ?? tip.y - (s.lab.gap ?? 44) - lh;
-        if (top < 8) top = tip.y + 150;
+        const ty = hs.length ? Math.min(...hs.map((h) => h.y)) : tip.y;
+        let top = ty - (s.lab.gap ?? 44) - lh;
+        if (top < 8) top = 8;
         lab.style.left = cx - lw / 2 + 'px'; lab.style.top = top + 'px';
         lab.style.opacity = s.labOp ?? 1;
       } else lab.style.opacity = 0;

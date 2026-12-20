@@ -58,11 +58,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   </div>
   <div id="dim" class="abs"></div>
   <div id="sheet" class="abs">
-    <div class="row"><img src="${ICON}"><div><div class="nm">ستوديو الفنون</div><div class="ur">shaari01.github.io</div></div></div>
+    <div class="row"><img src="${ICON}"><div><div class="nm">ستوديو</div><div class="ur">shaari01.github.io</div></div></div>
     <div class="btns"><div id="ok"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.2 12 14.7l4.5-4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17.5v1.6c0 .9.7 1.6 1.6 1.6h10.8c.9 0 1.6-.7 1.6-1.6v-1.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></div></div>
   </div>
 </div>
-<div id="home" class="abs"><div class="dockbar"></div><div id="me"><img src="${ICON}"></div><div id="mename">ستوديو الفنون</div></div>
+<div id="home" class="abs"><div class="dockbar"></div><div id="me"><img src="${ICON}"></div><div id="mename">ستوديو</div></div>
 <div id="launch"><img src="${LAY}"></div>
 <div id="ring"></div><img id="hand" src="${HAND}">
 </body></html>`;
