@@ -356,7 +356,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .blist canvas, .studio .klist canvas { height: var(--rowh); background: none; box-shadow: none; border-radius: 8px; }
 .studio .klist canvas { height: calc(var(--rowh) * 1.4); }
 .studio .blist canvas.sel, .studio .klist canvas.sel { background: rgba(255,190,70,.14); box-shadow: inset 0 0 0 1.5px rgba(255,170,40,.75); }
-.studio canvas.penprev { background: none; height: 132px; }
+.studio canvas.penprev { background: none; height: auto; }
 /* shapes: one column, in the colour in hand */
 .studio .shapegrid { gap: 0; padding: 0; align-items: flex-start; overflow-y: auto; }
 .studio .shaperow { flex-direction: column; gap: 0; }
