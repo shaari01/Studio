@@ -38,18 +38,6 @@ function onTap(e: HTMLElement, tap: () => void, long?: () => void) {
 
 /** Studio on a tablet: the whole interface is drawn larger, by one factor (a phone keeps 1, untouched).
  *  Inside it, sizes and places are in its own units: a screen distance is divided by K. */
-/** The paths of the artist's calligraphy sheet (his own model, art/icons-v3/pen-sheet.png, 665×1000): what the nib
- * travels for each sample in the pen's list, in the sheet's own units, with each row's middle and height. */
-const DOT: number[][] = [[42, 52], [78, 58], [97, 84], [93, 112]];
-const PEN_SHEET_H = 678; // the rows' heights with the nib's room, and the gaps between them, in sheet units
-const PEN_SHEET: { cy: number; ext: number; paths: number[][][] }[] = [
-  // dots, as he spaced them: further apart to the left, the last two all but touching
-  { cy: 82, ext: 60, paths: [0, 118, 228, 330, 426, 516].map((dx) => DOT.map(([x, y]) => [x + dx, y])) },
-  { cy: 291, ext: 58, paths: [[[40, 292], [120, 262], [220, 265], [330, 300], [450, 320], [605, 268]]] },
-  { cy: 521, ext: 54, paths: [[[40, 548], [150, 507], [300, 494], [430, 515], [508, 534], [612, 514]]] },
-  { cy: 740, ext: 80, paths: [[[50, 700], [52, 738], [110, 752], [300, 742], [520, 726], [600, 745], [600, 780]]] },
-  { cy: 948, ext: 0, paths: [[[55, 948], [600, 948]]] },
-];
 export let K = 1;
 const uiFactor = () => (STUDIO ? Math.max(1, Math.min(1.8, Math.min(innerWidth, innerHeight) / 430)) : 1);
 const z = (v: number) => v / K;
@@ -816,15 +804,12 @@ export class UI {
     // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
     if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
-    const dpr = udpr(2);
-    let H = 76;
+    const dpr = udpr(2), H = STUDIO ? 132 : 76;
     const pc = this.penPrev; pc.className = 'penprev';
     box.append(pc);
     // the sample is drawn at the size it is shown, so it is never stretched
     const fitPrev = () => {
       const W = Math.round(pc.clientWidth || Math.max(160, this.brushes.clientWidth - 24) || 240);
-      // Studio: as tall as the sheet needs at the list's width, so its rows keep his proportions with nothing to spare
-      if (STUDIO) { H = Math.round((W * 0.9 * PEN_SHEET_H) / 606) + 6; pc.style.height = H + 'px'; }
       if (pc.width !== W * dpr || pc.height !== H * dpr) { pc.width = W * dpr; pc.height = H * dpr; }
     };
     // the sample stroke is the artist's own wave (~), traced from his drawing (art/icons-v3/pen-wave.png): the pen
@@ -843,32 +828,59 @@ export class UI {
       fitPrev();
       const g = ctx2d(pc); g.clearRect(0, 0, pc.width, pc.height);
       if (STUDIO) {
-        // the calligrapher's sheet, from the artist's own model (art/icons-v3/pen-sheet.png): a row of dots, the wave,
-        // the arc, the hooked stroke and the straight line. Each is the path the nib travels, traced from his sheet
-        // (written with the nib at 122°, as broad as 72 of its 600 across); here the nib as it is set writes them,
-        // nothing eased or corrected, so every slant, swell and point is the pen's own.
-        const o = app.pen, hp = H * dpr, Wp = pc.width, ww = Wp * 0.9, gapS = 12;
-        const rows = PEN_SHEET.map((r) => ({ ...r, band: r.ext + 72 * 1.05 }));
-        const S = Math.min(ww / 606, (hp * 0.97) / (rows.reduce((t, r) => t + r.band, 0) + gapS * (rows.length - 1)));
-        const L = 72 * S * 0.92;
+        // the calligrapher's measure, all written by the one nib as it is set, nothing eased or corrected:
+        //  ٠ dots: one press of the nib's full breadth each, as many as the list's width holds, the first two (from the
+        //    right, where the hand starts) corner to corner and the rest drawn gradually apart;
+        //  ~ the wave: it leaves and ends along the nib's own edge, so both ends come to a point by themselves, and its
+        //    crest and trough run level, so there it is exactly as thick as the line;
+        //  _ the line: its ends slant as the dots' sides do.
+        const o = app.pen, hp = H * dpr, Wp = pc.width, gap = hp * 0.06, th0 = 0.035 + 0.3 * o.tilt;
+        const ww = Wp * 0.86;
+        let amp = Math.min(hp * 0.2, ww * 0.2);
+        // one size for every angle, and fixed bands, so turning the dial never moves or resizes anything
+        const L = Math.max(4, Math.min((hp * 0.92 - 2 * gap - amp) / ((1 - 0.5 * o.tilt) * (2 + Math.SQRT2) + 2 * th0), (Wp * 0.86) / (4.9 * Math.SQRT2 * (1 - 0.5 * o.tilt))));
+        const len = L * (1 - 0.5 * o.tilt), th = L * th0;
+        const a = (o.preset === 1 ? 0 : o.angle) * Math.PI / 180, ux = Math.cos(a) * len, uy = Math.sin(a) * len;
+        const mx = -Math.sin(a) * len, my = Math.cos(a) * len; // the press: across the nib, its full breadth
+        const dw = Math.abs(ux) + Math.abs(mx); // one dot's width
+        // the wave takes the height the dots and the line leave
+        amp = Math.max(amp, Math.min(ww * 0.3, hp * 0.92 - 2 * gap - len * (2 + Math.SQRT2) - 2 * th));
+        const bD = len * Math.SQRT2, bW = amp + len + th, bL = len + th;
+        const top = (pc.height - (bD + gap + bW + gap + bL)) / 2, cx = Wp / 2;
         const pen = () => new PenWalker(new Painter({ brush: PEN_BRUSH, color: app.color, size: L, flow: 1 }, g, null), { ...o, preset: 0, size: L, isPen: false, docPerScreen: 1 });
-        const total = rows.reduce((t, r) => t + r.band, 0) + gapS * (rows.length - 1);
-        let y0 = pc.height / 2 - (total * S) / 2;
-        const cx = Wp / 2;
-        for (const r of rows) {
-          const yc = y0 + (r.band * S) / 2;
-          for (const path of r.paths) {
-            const w = pen(), n = path.length - 1, steps = Math.max(2, Math.round(n * 24));
-            for (let i = 0; i <= steps; i++) {
-              const f = Math.min(n - 1e-9, (i / steps) * n), k = Math.floor(f), t = f - k;
-              const P = (j: number) => path[Math.max(0, Math.min(n, j))];
-              const [p0, p1, p2, p3] = [P(k - 1), P(k), P(k + 1), P(k + 2)];
-              const cr = (A: number, B: number, C: number, D: number) => 0.5 * (2 * B + (C - A) * t + (2 * A - 5 * B + 4 * C - D) * t * t + (3 * B - A - 3 * C + D) * t * t * t);
-              w.feed({ x: cx + (cr(p0[0], p1[0], p2[0], p3[0]) - 325) * S, y: yc + (cr(p0[1], p1[1], p2[1], p3[1]) - r.cy) * S, p: 1, tilt: 0, az: 0 });
-            }
-          }
-          y0 += (r.band + gapS) * S;
+        const pt = (x: number, y: number) => ({ x, y, p: 1, tilt: 0, az: 0 });
+        // ٠
+        const step = dw * 0.28;
+        let n = 5;
+        while (n > 2 && n * dw + (step * (n - 1) * (n - 2)) / 2 > ww) n--;
+        const span = n * dw + (step * (n - 1) * (n - 2)) / 2;
+        let x = cx + span / 2 - dw / 2;
+        for (let i = 0; i < n; i++) {
+          const y = top + bD / 2, w = pen();
+          w.feed(pt(x - mx / 2, y - my / 2)); w.feed(pt(x + mx / 2, y + my / 2));
+          x -= dw + (i >= 1 ? step * i : 0);
         }
+        // ~ in four turns: out along the nib, a level crest, a level trough, back along the nib
+        let dx = Math.cos(a), dy = Math.sin(a);
+        if (dx < 0 || (Math.abs(dx) < 1e-6 && dy > 0)) { dx = -dx; dy = -dy; }
+        const rise = dy <= 0; // the nib slopes up to the right: the wave rises from lower left, else it falls
+        const wx = cx - ww / 2, wy = top + bD + gap + (bW - amp) / 2;
+        const Y = (v: number) => wy + amp * (rise ? v : 1 - v);
+        const P0 = { x: wx, y: Y(1) }, C = { x: wx + ww * 0.4, y: Y(0.12) }, T = { x: wx + ww * 0.7, y: Y(0.62) }, P3 = { x: wx + ww, y: Y(0) };
+        const seg = (p0: any, c1: any, c2: any, p1: any, w: PenWalker) => {
+          for (let i = 1; i <= 40; i++) {
+            const t = i / 40, u = 1 - t;
+            w.feed(pt(u * u * u * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p1.x, u * u * u * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p1.y));
+          }
+        };
+        const hA = Math.hypot(C.x - P0.x, C.y - P0.y) * 0.38, hB = (T.x - C.x) * 0.42, hC = Math.hypot(P3.x - T.x, P3.y - T.y) * 0.38;
+        const wv = pen(); wv.feed(pt(P0.x, P0.y));
+        seg(P0, { x: P0.x + dx * hA, y: P0.y + dy * hA }, { x: C.x - (C.x - P0.x) * 0.4, y: C.y }, C, wv);
+        seg(C, { x: C.x + hB, y: C.y }, { x: T.x - hB, y: T.y }, T, wv);
+        seg(T, { x: T.x + (P3.x - T.x) * 0.4, y: T.y }, { x: P3.x - dx * hC, y: P3.y - dy * hC }, P3, wv);
+        // _
+        const ly = top + bD + gap + bW + gap + bL / 2, w = pen();
+        w.feed(pt(cx - ww / 2 + Math.abs(ux) / 2, ly)); w.feed(pt(cx + ww / 2 - Math.abs(ux) / 2, ly));
         return;
       }
       const size = H * dpr * 0.24;

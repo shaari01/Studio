@@ -110,7 +110,11 @@ export class App {
     if (!KNIVES[this.tools.knife.brush]) this.tools.knife.brush = 0;
     // paint is laid opaque now: earlier versions kept it slightly see-through
     if (!prefs.load('opaquePaint', false)) { this.tools.paint.opacity = 1; delete (this.tools.paint as any).mem; prefs.save('opaquePaint', true); }
-    this.pen = { ...PEN_PRESETS[0], ...prefs.load('pen', {}) };
+    const sp: any = prefs.load('pen', {});
+    // Studio: the pen starts at the calligrapher's slant, 125° (the artist's choice, request 70). A pen still at the old
+    // default (12°) moves to it once; one the artist or a student turned stays as it is.
+    if (STUDIO && !prefs.load('pen125', false)) { if (sp.angle === 12) { sp.angle = 125; prefs.save('pen', sp); } prefs.save('pen125', true); }
+    this.pen = { ...PEN_PRESETS[0], ...(STUDIO ? { angle: 125 } : {}), ...sp };
     this.color = parseHex(prefs.load('color', '#000000'));
     this.recent = prefs.load('recent', ['#000000']);
     doc.on(() => { this.dirtySave = true; this.requestRender(); });
