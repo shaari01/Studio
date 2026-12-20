@@ -804,7 +804,7 @@ export class UI {
     // Studio: the nib as set, the dial that turns it under it, and under that how broad it is
     if (!STUDIO) box.append(presets);
     // live sample of the nib as it is set
-    const dpr = udpr(2), H = STUDIO ? 124 : 76;
+    const dpr = udpr(2), H = STUDIO ? 132 : 76;
     const pc = this.penPrev; pc.className = 'penprev';
     box.append(pc);
     // the sample is drawn at the size it is shown, so it is never stretched
@@ -828,58 +828,59 @@ export class UI {
       fitPrev();
       const g = ctx2d(pc); g.clearRect(0, 0, pc.width, pc.height);
       if (STUDIO) {
-        // the calligrapher's measure: the artist's wave (~), and under it two dots, corner to corner, over a straight
-        // line, all written by the one nib as it is set, so the line's ends slant as the dots' sides do. A dot is one press of the nib's full breadth, so it is a square on the
-        // nib's angle (a rhombus standing on its point at 45°); the line shows how thick the angle makes a level
-        // stroke, and the wave how it swells and thins on a curve: as thick as the line at its middle, pointed at both ends.
-        const o = app.pen, hp = H * dpr, gap = hp * 0.07, th0 = 0.035 + 0.3 * o.tilt;
-        const ww = pc.width * 0.62, amp = ww * 0.171; // the wave's width and rise, in the proportions of his drawing
+        // the calligrapher's measure, all written by the one nib as it is set, nothing eased or corrected:
+        //  ٠ dots: one press of the nib's full breadth each, as many as the list's width holds, the first two (from the
+        //    right, where the hand starts) corner to corner and the rest drawn gradually apart;
+        //  ~ the wave: it leaves and ends along the nib's own edge, so both ends come to a point by themselves, and its
+        //    crest and trough run level, so there it is exactly as thick as the line;
+        //  _ the line: its ends slant as the dots' sides do.
+        const o = app.pen, hp = H * dpr, Wp = pc.width, gap = hp * 0.06, th0 = 0.035 + 0.3 * o.tilt;
+        const ww = Wp * 0.86;
+        let amp = Math.min(hp * 0.2, ww * 0.2);
         // one size for every angle, and fixed bands, so turning the dial never moves or resizes anything
-        const L = Math.max(4, (hp * 0.88 - 1.6 * gap - amp) / ((1 - 0.5 * o.tilt) * (2 + Math.SQRT2) + 2 * th0));
+        const L = Math.max(4, Math.min((hp * 0.92 - 2 * gap - amp) / ((1 - 0.5 * o.tilt) * (2 + Math.SQRT2) + 2 * th0), (Wp * 0.86) / (4.9 * Math.SQRT2 * (1 - 0.5 * o.tilt))));
         const len = L * (1 - 0.5 * o.tilt), th = L * th0;
         const a = (o.preset === 1 ? 0 : o.angle) * Math.PI / 180, ux = Math.cos(a) * len, uy = Math.sin(a) * len;
         const mx = -Math.sin(a) * len, my = Math.cos(a) * len; // the press: across the nib, its full breadth
         const dw = Math.abs(ux) + Math.abs(mx); // one dot's width
-        // how thick the nib writes going in direction f (radians)
-        const across = (f: number) => len * Math.abs(Math.sin(a - f)) + th * Math.abs(Math.cos(a - f));
-        const lineT = () => across(0);
+        // the wave takes the height the dots and the line leave
+        amp = Math.max(amp, Math.min(ww * 0.3, hp * 0.92 - 2 * gap - len * (2 + Math.SQRT2) - 2 * th));
         const bD = len * Math.SQRT2, bW = amp + len + th, bL = len + th;
-        const top = (pc.height - (bW + gap + bD + gap * 0.6 + bL)) / 2, cx = pc.width / 2;
+        const top = (pc.height - (bD + gap + bW + gap + bL)) / 2, cx = Wp / 2;
         const pen = () => new PenWalker(new Painter({ brush: PEN_BRUSH, color: app.color, size: L, flow: 1 }, g, null), { ...o, preset: 0, size: L, isPen: false, docPerScreen: 1 });
-        // two dots, corner to corner, right over the line they measure
-        for (const i of [-0.5, 0.5]) {
-          const x = cx + i * dw, y = top + bW + gap + bD / 2, w = pen();
-          w.feed({ x: x - mx / 2, y: y - my / 2, p: 1, tilt: 0, az: 0 });
-          w.feed({ x: x + mx / 2, y: y + my / 2, p: 1, tilt: 0, az: 0 });
+        const pt = (x: number, y: number) => ({ x, y, p: 1, tilt: 0, az: 0 });
+        // ٠
+        const step = dw * 0.28;
+        let n = 5;
+        while (n > 2 && n * dw + (step * (n - 1) * (n - 2)) / 2 > ww) n--;
+        const span = n * dw + (step * (n - 1) * (n - 2)) / 2;
+        let x = cx + span / 2 - dw / 2;
+        for (let i = 0; i < n; i++) {
+          const y = top + bD / 2, w = pen();
+          w.feed(pt(x - mx / 2, y - my / 2)); w.feed(pt(x + mx / 2, y + my / 2));
+          x -= dw + (i >= 1 ? step * i : 0);
         }
-        // the wave: the nib as set along its length, narrowing to nothing at both ends, and eased at its middle to
-        // write exactly the line's thickness there
-        const wy = top + (bW - amp) / 2, wx = cx - ww / 2;
-        const at = (t: number) => { const q = sample(t); return { x: wx + ww * q.x, y: wy + amp * q.y }; };
-        const m0 = at(0.49), m1 = at(0.51);
-        const kmid = Math.min(4, Math.max(0.2, across(0) / Math.max(1e-3, across(Math.atan2(m1.y - m0.y, m1.x - m0.x)))));
-        // a smooth outline: at each point as thick as the nib writes that way, eased to the line's thickness at the
-        // middle, narrowing to a point at both ends
-        const N = 160, up: { x: number; y: number }[] = [], dn: { x: number; y: number }[] = [];
-        const P = [...Array(N + 1)].map((_, i) => {
-          const t = i / N, q = at(t), q0 = at(Math.max(0, t - 0.01)), q1 = at(Math.min(1, t + 0.01));
-          const f = Math.atan2(q1.y - q0.y, q1.x - q0.x);
-          return { t, q, f, w: across(f) * (1 + (kmid - 1) * Math.exp(-(((t - 0.5) / 0.2) ** 2))) };
-        });
-        // the breadth eased along the stroke, so the hand's turn reads as one swell, never a ripple
-        const R = 36, ws = P.map((_, i) => { let sw = 0, sk = 0; for (let j = -R; j <= R; j++) { const k = Math.exp(-((j / (R / 2)) ** 2)), p = P[Math.min(N, Math.max(0, i + j))]; sw += p.w * k; sk += k; } return sw / sk; });
-        const fix = lineT() / Math.max(1e-3, ws[N / 2]); // exactly the line's thickness at the middle
-        P.forEach(({ t, q, f }, i) => {
-          const nx = -Math.sin(f), ny = Math.cos(f), hw = Math.max(0.4 * dpr, ws[i] * fix * Math.pow(Math.sin(Math.PI * t), 1.2)) / 2;
-          up.push({ x: q.x + nx * hw, y: q.y + ny * hw }); dn.push({ x: q.x - nx * hw, y: q.y - ny * hw });
-        });
-        g.fillStyle = rgbStr(app.color); g.beginPath();
-        up.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
-        for (let i = dn.length - 1; i >= 0; i--) g.lineTo(dn[i].x, dn[i].y);
-        g.closePath(); g.fill();
-        const ly = top + bW + gap + bD + gap * 0.6 + bL / 2, half = ww / 2, w = pen();
-        w.feed({ x: cx - half, y: ly, p: 1, tilt: 0, az: 0 });
-        w.feed({ x: cx + half, y: ly, p: 1, tilt: 0, az: 0 });
+        // ~ in four turns: out along the nib, a level crest, a level trough, back along the nib
+        let dx = Math.cos(a), dy = Math.sin(a);
+        if (dx < 0 || (Math.abs(dx) < 1e-6 && dy > 0)) { dx = -dx; dy = -dy; }
+        const rise = dy <= 0; // the nib slopes up to the right: the wave rises from lower left, else it falls
+        const wx = cx - ww / 2, wy = top + bD + gap + (bW - amp) / 2;
+        const Y = (v: number) => wy + amp * (rise ? v : 1 - v);
+        const P0 = { x: wx, y: Y(1) }, C = { x: wx + ww * 0.4, y: Y(0.12) }, T = { x: wx + ww * 0.7, y: Y(0.62) }, P3 = { x: wx + ww, y: Y(0) };
+        const seg = (p0: any, c1: any, c2: any, p1: any, w: PenWalker) => {
+          for (let i = 1; i <= 40; i++) {
+            const t = i / 40, u = 1 - t;
+            w.feed(pt(u * u * u * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p1.x, u * u * u * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p1.y));
+          }
+        };
+        const hA = Math.hypot(C.x - P0.x, C.y - P0.y) * 0.38, hB = (T.x - C.x) * 0.42, hC = Math.hypot(P3.x - T.x, P3.y - T.y) * 0.38;
+        const wv = pen(); wv.feed(pt(P0.x, P0.y));
+        seg(P0, { x: P0.x + dx * hA, y: P0.y + dy * hA }, { x: C.x - (C.x - P0.x) * 0.4, y: C.y }, C, wv);
+        seg(C, { x: C.x + hB, y: C.y }, { x: T.x - hB, y: T.y }, T, wv);
+        seg(T, { x: T.x + (P3.x - T.x) * 0.4, y: T.y }, { x: P3.x - dx * hC, y: P3.y - dy * hC }, P3, wv);
+        // _
+        const ly = top + bD + gap + bW + gap + bL / 2, w = pen();
+        w.feed(pt(cx - ww / 2 + Math.abs(ux) / 2, ly)); w.feed(pt(cx + ww / 2 - Math.abs(ux) / 2, ly));
         return;
       }
       const size = H * dpr * 0.24;
