@@ -826,6 +826,17 @@ export class UI {
     const draw = () => {
       fitPrev();
       const g = ctx2d(pc); g.clearRect(0, 0, pc.width, pc.height);
+      if (STUDIO) {
+        // the artist's own wave (~), as he drew it, in the colour in hand: fitted whole, never stretched
+        const im = this.penWave();
+        if (!im) return;
+        const k = Math.min((pc.width * 0.94) / im.naturalWidth, (pc.height * 0.8) / im.naturalHeight);
+        const w = im.naturalWidth * k, h = im.naturalHeight * k;
+        g.drawImage(im, (pc.width - w) / 2, (pc.height - h) / 2, w, h);
+        g.globalCompositeOperation = 'source-in'; g.fillStyle = rgbStr(app.color); g.fillRect(0, 0, pc.width, pc.height);
+        g.globalCompositeOperation = 'source-over';
+        return;
+      }
       const size = H * dpr * 0.24;
       const painter = new Painter({ brush: PEN_BRUSH, color: STUDIO ? app.color : { r: 245, g: 245, b: 247 }, size, flow: 1 }, g, null);
       const wk = new PenWalker(painter, { ...app.pen, size, isPen: false, docPerScreen: 1 });
@@ -981,6 +992,16 @@ export class UI {
     this.wheel.addEventListener('pointerdown', (e) => { this.wheel.setPointerCapture(e.pointerId); pick(e, true); });
     this.wheel.addEventListener('pointermove', (e) => { if (this.wheel.hasPointerCapture(e.pointerId)) pick(e); });
     this.wheel.addEventListener('pointerup', () => { mode = null; this.app.useColor(this.app.color, true); });
+  }
+  private wave: HTMLImageElement | null = null;
+  /** The pen's sample picture, once it is in (the pen's list is drawn again when it arrives). */
+  private penWave() {
+    if (!this.wave) {
+      this.wave = new Image();
+      this.wave.onload = () => { if (this.brushes.classList.contains('open') && this.app.tool === 'pen') this.fillOptions(); };
+      this.wave.src = 'ui/pen-wave.webp';
+    }
+    return this.wave.complete && this.wave.naturalWidth ? this.wave : null;
   }
   private scope: HTMLImageElement | null = null;
   /** The scope picture, once it is in (the wheel is drawn again when it arrives). */
