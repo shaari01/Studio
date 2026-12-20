@@ -251,10 +251,11 @@ export class UI {
     // dock, thirteen rows, the airbrush a little taller; upright, half the height
     const wide = innerWidth > innerHeight;
     this.root.classList.toggle('wide', wide);
-    // upright or on its side, the tools and their list reach up almost to the top of the screen: no empty band above
-    const avail = z(r.top) - 18;
-    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 15))) : Math.max(24, Math.min(52, Math.floor(avail / 12.8)));
-    st.setProperty('--listh', Math.round(avail) + 'px');
+    // on its side the tools and their list reach up almost to the top of the screen; upright they rise to about the
+    // middle of the screen, as before (the artist's choice)
+    const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
+    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 15))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
+    st.setProperty('--listh', Math.round(wide ? avail : Math.min(z(innerHeight) * 0.5, z(r.top) - 18)) + 'px');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
     // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is

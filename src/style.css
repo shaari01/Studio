@@ -479,8 +479,10 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 
 /* ------------------------------------------------ layers: narrower, lighter, the row tools close together */
 /* the layers list may reach almost to the top of the screen: no empty band above it */
-/* (--vh is the screen's height in the interface's own units: on a tablet the interface is enlarged, and so would be 100dvh) */
-.studio #layers { width: 172px; max-height: calc(var(--vh, 100dvh) - var(--sat) - var(--sab) - var(--dockh) - 22px); }
+/* upright the layers list rises to about the middle of the screen (as before); on its side it may reach almost to the
+   top. (--vh is the screen's height in the interface's own units: on a tablet the interface is enlarged, and so would be 100dvh) */
+.studio #layers { width: 172px; max-height: min(calc(var(--vh, 100dvh) * .58), calc(var(--vh, 100dvh) - var(--sat) - var(--sab) - var(--dockh) - 26px)); }
+.studio .wide #layers { max-height: calc(var(--vh, 100dvh) - var(--sat) - var(--sab) - var(--dockh) - 22px); }
 .studio #layers .head .ib { --btn: 34px; --ico: 30px; }
 .studio .lrow { padding: 4px; gap: 5px; background: rgba(98,98,102,.5); }
 .studio .lrow canvas { height: 42px; }
