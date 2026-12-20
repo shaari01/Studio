@@ -134,11 +134,23 @@ export class UI {
    *  stylesheet shows one. */
   private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
   private longBtns: Partial<Record<Tool, HTMLButtonElement>> = {};
-  /** Length ÷ height of each painted tool: every tool is shown as long as the others, and its row is as tall as it needs. */
-  private static readonly ASPECT: Partial<Record<Tool, number>> = {
-    pen: 4.84, brush: 6.07, marker: 5.42, pastel: 5.26, paint: 4.59, knife: 4.9, airbrush: 2.27, charcoal: 5.42,
-    smudge: 5.87, cutter: 4.02, ruler: 4.42,
+  /** Each painted tool, measured the artist's way: by its two ends, its tip and its back, not by what rises from its middle
+   * (the airbrush's cup and trigger are ornament). [length ÷ height, the ends' height ÷ length, the ends' middle ÷ height].
+   * Every tool is shown as long as the others; its row is as tall as its ends, so the gaps between tools are even and
+   * the ornaments reach into them. The stump, pointed at both ends, is measured by its body. */
+  private static readonly GEOM: Record<string, [number, number, number]> = {
+    pen: [4.737, 0.1583, 0.507], brush: [5.902, 0.1361, 0.5], marker: [5.294, 0.1667, 0.5], pastel: [5.143, 0.1722, 0.5],
+    paint: [4.5, 0.1139, 0.494], knife: [4.8, 0.1639, 0.513], airbrush: [2.264, 0.1028, 0.651], charcoal: [5.294, 0.1611, 0.5],
+    smudge: [5.714, 0.15, 0.5], cutter: [3.956, 0.2167, 0.527], ruler: [4.337, 0.2111, 0.506],
+    'sponge-long': [3.13, 0.2667, 0.496], 'eraser-long': [3.103, 0.2139, 0.522],
   };
+  /** Room a tool needs above its row beyond the even gap, in its lengths: the airbrush's cup would touch the knife. */
+  private static readonly PRE: Record<string, number> = { airbrush: 0.095 };
+  private static geom(b: HTMLElement, key: string) {
+    const [asp, ends, mid] = UI.GEOM[key];
+    b.style.setProperty('--asp', String(asp)); b.style.setProperty('--ends', String(ends)); b.style.setProperty('--mid', String(mid));
+    b.style.setProperty('--pre', String(UI.PRE[key] ?? 0));
+  }
   /** Painted icons that take the colour in hand; the cutter, the ruler, the stump, the eraser and the charcoal (always black) keep their own. */
   private static toolPic(t: Tool) { return ['cutter', 'ruler', 'charcoal', 'smudge', 'eraser'].includes(t) ? I.pic(t).replace('class="pic"', `class="pic" data-plain="${t}"`) : I.tpic(t); }
   private buildDock() {
@@ -173,7 +185,7 @@ export class UI {
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       b.classList.add('t-' + t);
-      b.style.setProperty('--asp', String(UI.ASPECT[t] ?? 5));
+      if (UI.GEOM[t]) UI.geom(b, t);
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
       (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
@@ -182,7 +194,7 @@ export class UI {
     // on a screen on its side: the long sponge between the charcoal and the stump, the long eraser last
     for (const t of ['eraser', 'sponge'] as Tool[]) {
       const b = btn(t === 'sponge' ? I.tpic('sponge-long') : I.pic('eraser-long').replace('class="pic"', 'class="pic" data-plain="eraser-long"'), 'long t-' + t);
-      b.style.setProperty('--asp', t === 'sponge' ? '3.13' : '4.4');
+      UI.geom(b, t + '-long');
       onTap(b, () => this.chooseTool(t));
       this.longBtns[t] = b;
       if (t === 'sponge') this.toolBtns.charcoal.after(b); else g.append(b);
@@ -258,6 +270,14 @@ export class UI {
     st.setProperty('--listh', Math.round(wide ? avail : Math.min(z(innerHeight) * 0.5, z(r.top) - 18)) + 'px');
     const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
     st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
+    // each tool's row is as tall as its ends, with even gaps (an eighth of a tool's length) between them; on a short
+    // screen every tool shrinks alike until all of them fit, the eraser included
+    const keys = wide ? ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'sponge-long', 'smudge', 'cutter', 'ruler', 'eraser-long']
+      : ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler'];
+    const listh = wide ? avail : Math.min(z(innerHeight) * 0.5, z(r.top) - 18), gapK = 0.125, extra = wide ? 0 : rowh + 6;
+    const sum = keys.reduce((t, k) => t + UI.GEOM[k][1] + (UI.PRE[k] ?? 0), 0) + keys.length * gapK;
+    const iw = Math.max(40, Math.min(colw * 0.92, (listh - extra - 6) / sum));
+    st.setProperty('--iw', iw.toFixed(2) + 'px'); st.setProperty('--G', (iw * gapK).toFixed(2) + 'px');
     // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
     if (this.toolGrid.classList.contains('open')) {
       const g = this.toolGrid.getBoundingClientRect();
@@ -700,8 +720,6 @@ export class UI {
     const t = this.app.tool;
     this.knob.style.left = this.app.set.smooth * 100 + '%';
     this.brushes.dataset.tool = t;
-    // the settings' marks (rough/smooth, the dial, breadth) wear the colour in hand, as the samples do
-    if (STUDIO) this.brushes.style.setProperty('--ink', rgbStr(this.app.inkColor()));
     const stamps = STUDIO && t === 'sponge';
     const lists = STUDIO ? !stamps && (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
