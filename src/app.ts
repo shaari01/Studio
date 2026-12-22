@@ -5,7 +5,7 @@ const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
 import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame, disposeMedia, speakersReady, mediaLocal, mediaCorners } from './media';
-import { renderText } from './text';
+import { renderText, paintText } from './text';
 import { freeOf, freeBox, offPaper, hitFree, renderObj } from './free';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
@@ -757,7 +757,10 @@ export class App {
         undo.push(() => set(t0)); redo.push(() => set(t1));
         continue;
       }
-      if (l.text) delete l.text; // pulled out of shape: from now on it is a picture
+      // pulled out of shape: from now on it is a picture, made from its words (not from its copy on the paper, which
+      // lacks whatever lay beside the paper), so not a line of it is lost (the artist's note)
+      const words = l.text && !m && freeOf(l) === 'text' ? l.text : null;
+      if (l.text) delete l.text;
       if (l.obj && freeOf(l) === 'obj' && m) {
         // a kept picture moves whole, beside the paper too
         const o = l.obj, m0 = o.m, m1 = m.multiply(m0);
@@ -784,11 +787,14 @@ export class App {
         continue;
       }
       const before = snap(l);
-      const tmp = makeCanvas(doc.w, doc.h), tg = ctx2d(tmp);
-      tg.drawImage(l.canvas, 0, 0);
+      const B = f.box, own = words && B.w * B.h < 6e7;
+      const tmp = own ? makeCanvas(Math.ceil(B.w), Math.ceil(B.h)) : makeCanvas(doc.w, doc.h), tg = ctx2d(tmp);
+      if (own) paintText(tg, words!, new DOMMatrix().translateSelf(-B.x, -B.y));
+      else tg.drawImage(l.canvas, 0, 0);
       l.ctx.clearRect(0, 0, doc.w, doc.h);
       l.ctx.save(); l.ctx.imageSmoothingQuality = 'high';
-      if (m) { l.ctx.setTransform(m); l.ctx.drawImage(tmp, 0, 0); } else drawQuad(l.ctx, tmp, f.box, f.q, 32);
+      if (m) { l.ctx.setTransform(m); l.ctx.drawImage(tmp, 0, 0); }
+      else drawQuad(l.ctx, tmp, own ? { x: 0, y: 0, w: B.w, h: B.h } : B, f.q, 32);
       l.ctx.restore();
       tmp.width = tmp.height = 1;
       const after = snap(l);
@@ -896,6 +902,17 @@ export class App {
     const doc = this.doc, app = this;
     const ow = doc.w, oh = doc.h;
     const olds = doc.layers.map((l) => ({ l, img: snap(l) }));
+    // the free pieces (a text, a kept picture, a video or a sound) move with the paper's own pixels, or their place
+    // and their copy on the paper part ways (a text pulled out of shape then lost its first lines: the artist's note)
+    const frees = doc.layers.map((l) => ({ l, k: freeOf(l) }));
+    const shiftFree = (sx: number, sy: number) => {
+      for (const { l, k } of frees) {
+        if (l.text) { const m = l.text.m; l.text = { ...l.text, m: [m[0], m[1], m[2], m[3], m[4] + sx, m[5] + sy] }; }
+        if (l.obj) l.obj.m = new DOMMatrix().translateSelf(sx, sy).multiply(l.obj.m);
+        if (l.media) { l.media.m = new DOMMatrix().translateSelf(sx, sy).multiply(l.media.m); if (l.media.q) l.media.q = l.media.q.map((p) => ({ x: p.x + sx, y: p.y + sy })); }
+        if (k === 'text' || k === 'obj') l.drawnAt = l.version;
+      }
+    };
     const run = () => {
       for (const l of doc.layers) {
         const c = makeCanvas(nw, nh), g = ctx2d(c);
@@ -903,6 +920,7 @@ export class App {
         l.canvas.width = l.canvas.height = 1;
         l.canvas = c; l.ctx = g; l.touch();
       }
+      shiftFree(dx, dy);
       doc.w = nw; doc.h = nh;
       app.shiftView(dx, dy);
       app.engine.resize(); doc.emit('resize');
@@ -912,6 +930,7 @@ export class App {
       undo() {
         doc.w = ow; doc.h = oh;
         olds.forEach((o) => replaceLayerPixels(o.l, o.img));
+        shiftFree(-dx, -dy);
         app.shiftView(-dx, -dy);
         app.engine.resize(); doc.emit('resize');
       },
