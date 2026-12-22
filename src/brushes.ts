@@ -777,9 +777,10 @@ export const knifeRelief = (size: number) => clamp(size * 0.09, 1.6, 9);
 // ---------------------------------------------------------------- the roller's units (Studio, orders v8 ch. 4)
 /** The artist's fifty ornament units, black on transparent, as given (public-studio/units): floral, rosettes, tiles. */
 const nn = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}-${String(i + 1).padStart(2, '0')}`);
-export const UNITS = [...nn('floral', 9), ...nn('rosette', 9), ...nn('tile-a', 16), ...nn('tile-b', 16)];
-/** The three parts of the roller's list, in order: floral, rosettes, tiles (first and last+1 index). */
-export const UNIT_PARTS: [number, number][] = [[0, 9], [9, 18], [18, 50]];
+// then the artist's sixty-four Sadu tiles (four sheets of sixteen, art/icons-v3/sadu-*.png), their own part of the list
+export const UNITS = [...nn('floral', 9), ...nn('rosette', 9), ...nn('tile-a', 16), ...nn('tile-b', 16), ...nn('sadu-a', 16), ...nn('sadu-b', 16), ...nn('sadu-c', 16), ...nn('sadu-d', 16)];
+/** The parts of the roller's list, in order: floral, rosettes, tiles, Sadu (first and last+1 index). */
+export const UNIT_PARTS: [number, number][] = [[0, 9], [9, 18], [18, 50], [50, 114]];
 const unitImgs = new Map<string, HTMLImageElement>();
 export function loadUnits() {
   for (const n of UNITS) {
