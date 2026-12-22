@@ -142,12 +142,13 @@ export class UI {
    * Every tool is shown as long as the others; its row is as tall as its ends, so the gaps between tools are even and
    * the ornaments reach into them. The stump, pointed at both ends, is measured by its body. */
   private static readonly GEOM: Record<string, [number, number, number]> = {
-    pen: [4.737, 0.1583, 0.507], brush: [5.902, 0.1361, 0.5], marker: [5.294, 0.1667, 0.5], pastel: [5.143, 0.1722, 0.5],
-    paint: [4.5, 0.1139, 0.494], knife: [4.8, 0.1639, 0.513], airbrush: [2.264, 0.1028, 0.651], charcoal: [5.294, 0.1611, 0.5],
-    smudge: [5.714, 0.15, 0.5], cutter: [3.956, 0.2167, 0.527], ruler: [4.337, 0.2111, 0.506],
+    // the artist's updated column (tools/icons/mktools8.py): the proportions of the new pictures; the ends as the artist
+    // marked them (request 71); the new airbrush and the roller measured by their ends
+    pen: [4.8, 0.1583, 0.507], brush: [5.902, 0.1361, 0.5], marker: [5.217, 0.1667, 0.5], pastel: [5.07, 0.1722, 0.5],
+    paint: [4.444, 0.1139, 0.494], knife: [4.932, 0.1639, 0.513], airbrush: [2.707, 0.1194, 0.598], charcoal: [5.294, 0.1611, 0.5],
+    smudge: [5.625, 0.15, 0.5], cutter: [3.789, 0.2167, 0.527], ruler: [4.615, 0.2111, 0.506],
     'sponge-long': [3.13, 0.2667, 0.496], 'eraser-long': [3.103, 0.2139, 0.522],
-    // the roller is measured by its ends, the two silver caps: as tall as the nap
-    roller: [3.077, 0.3, 0.5],
+    roller: [3.956, 0.2306, 0.489],
   };
   /** Room a tool needs above its row beyond the even gap, in its lengths: the airbrush's cup would touch the knife. */
   private static readonly PRE: Record<string, number> = { airbrush: 0.095 };
