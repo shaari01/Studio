@@ -676,7 +676,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
    middles of the backs evenly spaced (--S); a tool reaches beyond its row as far as it is drawn (the airbrush's cup) */
 .studio #toolgrid > .ib[style*="--back"], .studio #toolgrid .pair { height: var(--row, calc(var(--S) * var(--u))); position: relative; overflow: visible; }
 /* the ladder: the column fills its slot from the top limit to the common foot, the rows evenly spaced between */
-.studio #toolgrid { height: var(--listh); }
+.studio #toolgrid { height: var(--listh); width: var(--tw, var(--colw)); }
+/* the brushes open just right of the tools' backs, which reach a little past column 3 (the artist's measure) */
+.studio #brushes { left: calc(var(--colx) + var(--tw, var(--colw)) + var(--vm) * 1.5); }
 .studio #toolgrid > .t-pen { margin-top: var(--mt, 0); }
 .studio #toolgrid > .pair { margin-bottom: var(--mb, 0); }
 .studio #toolgrid .ib[style*="--back"] :is(img, canvas).pic { position: absolute; left: auto; translate: none; max-width: none; object-fit: fill;

@@ -316,11 +316,16 @@ export class UI {
     // the ladder (the artist's law): the column fills its whole slot, from the top limit to the common foot; the pen's
     // top on the slot's top, the sponge's foot on its foot, and the thirteen middles of the backs on thirteen rungs
     // evenly spaced between them. The tools are as large as the column's width allows, smaller only if rows would touch
-    const rows = 13, inner = colw, S = UI.COL8.S; // the tools as wide as the column (the artist's note: a little larger)
+    // the artist's measure (his picture of the column on the screen): every tool 17.8% of the screen's short side long,
+    // its tip on the left edge of column 3, reaching right past it; smaller only where the slot is too short for the
+    // thirteen rungs (an upright tablet). The rungs never closer than 138 of the artist's pixels: the airbrush's cup
+    // and the cutter's body then still clear the tools above them
+    const rows = 13, S = UI.COL8.S, SMIN = 138, span = UI.COL8.span;
     const above = UI.TOOL8.pen[2], below = UI.TOOL8.sponge[1] - UI.TOOL8.sponge[2];
-    const u = Math.max(0.05, Math.min((inner * 0.96) / UI.COL8.span, listh / ((rows - 1) * S + above + below)));
-    const step = (listh - (above + below) * u) / (rows - 1);
-    st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(S)); st.setProperty('--span', String(UI.COL8.span));
+    const u = Math.max(0.05, Math.min((17.8 * vm) / span, listh / ((rows - 1) * SMIN + above + below)));
+    const step = (listh - (above + below) * u) / (rows - 1), tw = Math.max(colw, span * u);
+    st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(S)); st.setProperty('--span', String(span));
+    st.setProperty('--tw', tw.toFixed(2) + 'px');
     st.setProperty('--row', step.toFixed(2) + 'px');
     st.setProperty('--mt', (above * u - step / 2).toFixed(2) + 'px'); st.setProperty('--mb', (below * u - step / 2).toFixed(2) + 'px');
     // every tool's list starts level with the top of the column: the top of the first tool, the pen, as it is seen
