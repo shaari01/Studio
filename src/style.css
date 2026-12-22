@@ -702,3 +702,7 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .tswatch { display: flex; gap: 6px; justify-content: center; }
 .studio .tswatch .sw { width: 24px; height: 24px; flex: none; border-radius: 6px; border: 0; padding: 0; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
 .studio .tswatch .sw.sel { box-shadow: 0 0 5px 1px rgba(255,200,90,.95), 0 0 12px 3px rgba(255,180,60,.6); transform: scale(1.12); }
+/* orders v8, ch. 6: the bare palette (before a colour is chosen, and after the broom) */
+.studio #dock #drop :is(img, canvas).pic.bare { opacity: 0; }
+.studio #dock #drop.bare :is(img, canvas).pic.bare { opacity: 1; }
+.studio #dock #drop.bare :is(img, canvas).pic:not(.bare) { opacity: 0; }

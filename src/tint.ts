@@ -3,7 +3,7 @@
 import { RGB, makeCanvas, ctx2d } from './util';
 
 export const TINT_REF: Record<string, number> = {
-  pen: 0.19, brush: 0.154, marker: 0.422, paint: 0.383, knife: 0.418, palette: 0.406,
+  pen: 0.19, brush: 0.154, marker: 0.422, paint: 0.383, knife: 0.418, palette: 0.495,
   airbrush: 0.711, sponge: 0.42, roller: 0.453, 'sponge-long': 0.436, pastel: 0.453,
   // the basic shapes and lines: grey, tinted in the colour in hand
   'sh-circle': 0.538, 'sh-dashed': 0.504, 'sh-dotted': 0.479, 'sh-hexagon': 0.535, 'sh-line': 0.525,
@@ -126,7 +126,8 @@ export function tintAll(root: ParentNode, col: RGB, now = false) {
 
 // ---------------------------------------------------------------- the tools cup with the tool in hand standing in it
 // cup-back.png is the whole cup, cup-front.png only its front wall; the tool goes between them, entering the opening.
-const CUP = { cx: 132.8, cy: 118.7, rx: 54.8, ry: 9.3 };
+// (the old cup's opening, before the artist's v8 pictures; kept for reference)
+const CUP = { cx: 132.8, cy: 118.7, rx: 54.8, ry: 9.3 }; void CUP;
 /** How each painted tool stands in the cup: turn (degrees), drawn size, and how far its centre sits above the opening. */
 // The painted tools lie flat with their tip to the left; standing in the cup they are turned tip-up.
 const STAND: Record<string, [number, number, number]> = {
@@ -146,21 +147,22 @@ export async function cupWithTool(tool: string, col: RGB): Promise<string> {
   const key = tool + (tinted ? ':' + col.r + ',' + col.g + ',' + col.b : '');
   const hit = cups.get(key); if (hit) return hit;
   const [back, front, t] = await Promise.all([img('ui/cup-back.png'), img('ui/cup-front.png'), tinted ? tintedUrl(tool, col).then(img) : img(`ui/${tool}.webp`)]);
-  const S = 256, c = makeCanvas(402, 640), g = ctx2d(c);
-  // drawn in the frame of cup.webp (the cup with its three tools), the cup body exactly as wide and as low,
-  // so the dock icon keeps its size whichever tool is in hand
-  g.scale(2, 2); g.translate(-69.5, -8.5); g.scale(1.262, 1.262);
-  g.drawImage(back, 0, 0, S, S);
-  const [rot, size0, up] = STAND[tool] ?? [80, 168, 32], size = size0 * 0.9;
+  // the artist's cup (orders v8, ch. 6), in the frame its three pictures share (341×584, tools-cup.webp): the empty
+  // cup behind, the tool in hand, the cup's front over it, so the tool stands inside the cup
+  const FW = 341, FH = 584, c = makeCanvas(FW * 2, FH * 2), g = ctx2d(c);
+  g.scale(2, 2);
+  g.drawImage(back, 0, 0, FW, FH);
+  const [rot, size0] = STAND[tool] ?? [80, 168, 32];
+  const L = 372 * (size0 / 168), depth = 128;
+  // the opening's middle, and the tool sunk `depth` below it
+  const ox = 182, oy = 250, a = (rot * Math.PI) / 180, half = (L / 2) * Math.abs(Math.sin(a));
   g.save();
-  g.beginPath(); g.rect(-200, -200, S + 400, CUP.cy + 200); g.ellipse(CUP.cx, CUP.cy, CUP.rx, CUP.ry, 0, 0, Math.PI * 2); g.clip();
-  g.translate(CUP.cx + 4, CUP.cy - up); g.rotate((rot * Math.PI) / 180);
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6; g.shadowOffsetY = 3;
-  // the long side of the picture is the tool's length
-  const k2 = size / Math.max(t.naturalWidth, t.naturalHeight), w = t.naturalWidth * k2, h = t.naturalHeight * k2;
+  g.translate(ox, oy + depth - half - (rot < 30 ? 30 : 0)); g.rotate(a);
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+  const k2 = L / Math.max(t.naturalWidth, t.naturalHeight), w = t.naturalWidth * k2, h = t.naturalHeight * k2;
   g.drawImage(t, -w / 2, -h / 2, w, h);
   g.restore();
-  g.drawImage(front, 0, 0, S, S);
+  g.drawImage(front, 0, 0, FW, FH);
   const url = c.toDataURL('image/png');
   if (cups.size > 40) cups.clear();
   cups.set(key, url);

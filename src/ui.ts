@@ -179,9 +179,9 @@ export class UI {
     // the palette wears the colour in hand, and its three colours only while the work rests
     this.layersBtn = btn(I.pic('easel') + I.pic('easel3').replace('class="pic"', 'class="pic alt"'));
     onTap(this.layersBtn, () => this.togglePanel(this.layers, () => this.refreshLayers()));
-    this.drop = btn(I.tpic('palette') + I.pic('palette3').replace('class="pic"', 'class="pic alt"')); this.drop.id = 'drop'; this.drop.classList.add('palette');
+    this.drop = btn(I.tpic('palette') + I.pic('palette3').replace('class="pic"', 'class="pic alt"') + I.pic('palette-empty').replace('class="pic"', 'class="pic alt bare"')); this.drop.id = 'drop'; this.drop.classList.add('palette');
     onTap(this.drop, () => this.togglePanel(this.colors, () => this.drawWheel()));
-    this.cup = btn(I.pic('cup')); this.cup.id = 'cup';
+    this.cup = btn(I.pic('cup-empty')); this.cup.id = 'cup';
     // one tap: the tools; two quick taps: put every tool down (the finger then moves the view and the layers)
     let last = 0;
     onTap(this.cup, () => {
@@ -248,22 +248,31 @@ export class UI {
   /** The easel shows its painting while the layers are open, a layer is lifted, or no tool is in hand; the palette its three colours only at rest. */
   refreshDock() {
     if (!STUDIO || !this.layersBtn) return;
-    const app = this.app, rest = app.idle && !app.float;
-    const lit = app.idle || !!app.float || this.layers.classList.contains('open');
-    const key = +rest + ',' + +lit;
+    // orders v8, ch. 6: the easel shows a painting once the layers hold any work, a bare canvas while they are empty;
+    // the palette lies bare until a colour is chosen, wears the colour chosen, and its three colours while every tool
+    // is put down
+    const app = this.app, bare = app.freshColour, rest = !bare && app.idle && !app.freshTool && !app.float;
+    const lit = !app.doc.layers.every((l) => app.isBlankLayer(l));
+    const key = +rest + ',' + +lit + ',' + +bare;
     if (key === this.dockKey) return;
     this.dockKey = key;
     this.layersBtn.classList.toggle('lit', lit);
     this.drop.classList.toggle('rest', rest);
+    this.drop.classList.toggle('bare', bare);
   }
+  /** The cup at once (the broom): no waiting for the colour to settle. */
+  refreshCupNow() { this.cupKey = '-'; this.refreshCup(); this.refreshDock(); }
   private cupKey = '';
   /** With no tool in hand the cup holds all of them; otherwise it is empty but for the tool in hand, in its colour. */
   private refreshCup() {
     const app = this.app, im = this.cup?.querySelector('img');
     if (!im) return;
-    const key = app.idle ? '' : app.tool + hex(app.color);
+    // the cup stands empty until a tool is taken (and again after the broom), holds every tool while they are all
+    // put down, and otherwise only the tool in hand, in its colour
+    const key = app.freshTool ? 'empty' : app.idle ? '' : app.tool + hex(app.color);
     if (key === this.cupKey) return;
     this.cupKey = key;
+    if (key === 'empty') { im.src = 'ui/cup-empty.webp'; return; }
     if (!key) { im.src = 'ui/cup.webp'; return; }
     cupWithTool(app.tool, app.color).then((u) => { if (this.cupKey === key) im.src = u; }, () => { this.cupKey = ''; setTimeout(() => this.refreshCup(), 1500); });
   }

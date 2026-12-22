@@ -45,6 +45,10 @@ export class App {
   tool: Tool = 'brush';
   // Studio opens with no tool in hand: the full cup waits to be chosen from
   idle = STUDIO;
+  /** Studio (orders v8, ch. 6): no tool taken yet since the app opened or the broom swept: the cup stands empty. */
+  freshTool = STUDIO;
+  /** No colour chosen yet since the app opened or the broom swept: the palette lies bare. */
+  freshColour = STUDIO;
   /** Studio: a ruler shape waiting to be dragged out on the paper. */
   shape: ShapeKind | null = null;
   private shapeDrag: { a: P; b: P; shift: boolean; alt: boolean } | null = null;
@@ -333,6 +337,8 @@ export class App {
   sweep() {
     const doc = this.doc;
     this.commitFloat(); this.clearShield(false); this.waveFor = null;
+    // the tabs as at the first opening: the cup empty, the palette bare (orders v8, ch. 6)
+    this.freshTool = this.freshColour = true; this.ui.refreshCupNow();
     const old = doc.layers.slice(), oa = doc.active;
     const fresh = new Layer(doc.w, doc.h);
     const run = () => {
@@ -351,6 +357,7 @@ export class App {
   restart() {
     const doc = this.doc, s = defaultSize();
     this.commitFloat(); this.clearShield(false); this.waveFor = null;
+    this.freshTool = this.freshColour = true; this.ui.refreshCupNow();
     for (const l of doc.layers) { if (l.media) disposeMedia(l.media); }
     this.history.clear(); this.history.onChange();
     const fresh = new Layer(s.w, s.h);
@@ -540,7 +547,7 @@ export class App {
   setTool(t: Tool) {
     this.commitFloat(); this.endResize();
     if (STUDIO) {
-      this.tool = t; this.idle = false; this.shape = t === 'ruler' ? this.lastShape : null;
+      this.tool = t; this.idle = false; this.freshTool = false; this.shape = t === 'ruler' ? this.lastShape : null;
       this.ui.refreshTools(); this.ui.refreshPads();
       return;
     }
@@ -555,7 +562,7 @@ export class App {
   /** Arm a ruler shape (null to put the ruler away). */
   armShape(k: ShapeKind | null) {
     this.commitFloat(); this.endResize();
-    if (k) { this.tool = 'ruler'; this.idle = false; this.lastShape = k; }
+    if (k) { this.tool = 'ruler'; this.idle = false; this.freshTool = false; this.lastShape = k; }
     this.shape = k;
     this.ui.refreshTools(); this.ui.refreshPads();
   }
@@ -568,6 +575,7 @@ export class App {
 
   useColor(c: RGB, remember = false) {
     this.color = c;
+    if (this.freshColour) { this.freshColour = false; this.ui?.refreshDock(); }
     // a selected text or sound takes the colour chosen
     if (STUDIO && this.float) {
       for (const l of this.float.layers) {
