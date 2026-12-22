@@ -1420,6 +1420,9 @@ export class UI {
       const room = Math.max(colw, foot - top), btnS = colw * 0.7; // the artist's notes: clear on a busy picture, yet a few pixels smaller and closer together, so more fit; the rest is scrolled
       m.style.setProperty('--abtn', btnS.toFixed(2) + 'px');
       m.style.setProperty('--acolh', room.toFixed(2) + 'px');
+      // the gap between the icons gives way first, so the last one is never cut on a short column (artist's note)
+      const n = [...m.querySelectorAll<HTMLElement>('.acol > .ib')].filter((b) => getComputedStyle(b).display !== 'none').length || 7;
+      m.style.setProperty('--agap', clamp((room - n * btnS) / Math.max(1, n - 1), 0, vm * 1.6).toFixed(2) + 'px');
       m.style.left = px('--colx') + 'px'; m.style.width = colw + 'px'; m.style.right = 'auto';
       m.style.top = top + 'px'; m.style.bottom = 'auto';
     }

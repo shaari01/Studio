@@ -747,4 +747,4 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
    (the rows had reached the easel: the artist's note) */
 .studio .llist { margin-bottom: 0; }
 /* the inserts from the layers' head to the layers' foot exactly, a clear gap between the icons, the rest scrolled */
-.studio #addmenu .acol { height: calc(var(--acolh, 0px) + var(--vm) * 2.4); max-height: none; gap: calc(var(--vm) * 1.6); }
+.studio #addmenu .acol { height: calc(var(--acolh, 0px) + var(--vm) * 2.4); max-height: none; gap: var(--agap, calc(var(--vm) * 1.6)); }
