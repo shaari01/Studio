@@ -672,7 +672,11 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .unitgrid .upart { grid-column: 1 / -1; height: calc(var(--vm) * .8); border-top: 1px solid rgba(0,0,0,.28); }
 /* the artist's column (after orders v8): every tool at one scale (--u), the backs of all of them on one line, the
    middles of the backs evenly spaced (--S); a tool reaches beyond its row as far as it is drawn (the airbrush's cup) */
-.studio #toolgrid > .ib[style*="--back"], .studio #toolgrid .pair { height: calc(var(--S) * var(--u)); position: relative; overflow: visible; }
+.studio #toolgrid > .ib[style*="--back"], .studio #toolgrid .pair { height: var(--row, calc(var(--S) * var(--u))); position: relative; overflow: visible; }
+/* the ladder: the column fills its slot from the top limit to the common foot, the rows evenly spaced between */
+.studio #toolgrid { height: var(--listh); }
+.studio #toolgrid > .t-pen { margin-top: var(--mt, 0); }
+.studio #toolgrid > .pair { margin-bottom: var(--mb, 0); }
 .studio #toolgrid .ib[style*="--back"] :is(img, canvas).pic { position: absolute; left: auto; translate: none; max-width: none; object-fit: fill;
   width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u));
   right: calc((100% - var(--span) * var(--u)) / 2 + var(--rx) * var(--u)); top: calc(50% - var(--back) * var(--u)); }

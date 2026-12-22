@@ -294,9 +294,15 @@ export class UI {
     // on the tabs under it, and its top no higher than the middle of the screen upright, 3% from the top on its side
     const W = z(innerWidth), H = z(innerHeight), vm = Math.min(W, H) / 100;
     // measured from the pictures themselves (the cup's tools rise above its button): the lists stand on what is seen
-    const pic = (b: HTMLElement) => (b.querySelector('.pic') ?? b).getBoundingClientRect();
+    // as they stand at rest: the lift and swell of the tab in hand are left out, or the lists would move when it is tapped
+    const pic = (b: HTMLElement) => {
+      const e = (b.querySelector('.pic') ?? b) as HTMLElement, br = b.getBoundingClientRect();
+      if (e === b) return { top: z(br.top) };
+      const dy = e.offsetParent === b ? e.offsetTop : e.offsetTop - b.offsetTop;
+      return { top: z(br.top) + dy };
+    };
     const easel = pic(this.layersBtn), cup = pic(this.cup);
-    const b3 = H - z(cup.top), b12 = H - z(easel.top), lim = H * (wide ? 0.03 : 0.51);
+    const b3 = H - cup.top, b12 = H - easel.top, lim = H * (wide ? 0.03 : 0.51);
     const colw = 14.5 * vm, x = W - 38 * vm - colw;
     // every list (tools, brushes, layers, inserts, the wheel) ends on one line: the foot of the tools column, a small
     // clear gap (4 vm) above the tallest of the tabs (the artist's note)
@@ -307,9 +313,16 @@ export class UI {
       st.setProperty(k, v.toFixed(2) + 'px');
     // the artist's column: thirteen rows S apart (the middles of the tools' backs), every tool at one scale u, as large
     // as the column's width allows and small enough for all thirteen rows to fit
-    const rows = 13, inner = colw - 16;
-    const u = Math.max(0.05, Math.min((inner * 0.98) / UI.COL8.span, (listh - 6) / (rows * UI.COL8.S)));
-    st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(UI.COL8.S)); st.setProperty('--span', String(UI.COL8.span));
+    // the ladder (the artist's law): the column fills its whole slot, from the top limit to the common foot; the pen's
+    // top on the slot's top, the sponge's foot on its foot, and the thirteen middles of the backs on thirteen rungs
+    // evenly spaced between them. The tools are as large as the column's width allows, smaller only if rows would touch
+    const rows = 13, inner = colw - 16, S = UI.COL8.S;
+    const above = UI.TOOL8.pen[2], below = UI.TOOL8.sponge[1] - UI.TOOL8.sponge[2];
+    const u = Math.max(0.05, Math.min((inner * 0.98) / UI.COL8.span, listh / ((rows - 1) * S + above + below)));
+    const step = (listh - (above + below) * u) / (rows - 1);
+    st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(S)); st.setProperty('--span', String(UI.COL8.span));
+    st.setProperty('--row', step.toFixed(2) + 'px');
+    st.setProperty('--mt', (above * u - step / 2).toFixed(2) + 'px'); st.setProperty('--mb', (below * u - step / 2).toFixed(2) + 'px');
     // every tool's list starts level with the top of the column: the top of the first tool, the pen, as it is seen
     if (this.toolGrid.classList.contains('open')) {
       const pen = this.toolBtns.pen?.querySelector('.pic')?.getBoundingClientRect();
