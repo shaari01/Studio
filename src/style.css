@@ -645,17 +645,17 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #ui { --vm: 4.04px; --dk: calc(var(--vm) * 16.17); --dockh: var(--dk); --c12: calc(var(--sar) + var(--vm) * 1.5); }
 .studio #dock { right: calc(var(--sar) + var(--vm) * 2); bottom: calc(var(--sab) + var(--vm) * .6); gap: calc(var(--vm) * 1.1); }
 /* the tools stand a little above the cup, a small clear gap between them (the artist's note) */
-.studio #toolgrid { left: var(--colx); right: auto; width: var(--colw); top: auto; bottom: calc(var(--b3, 25vh) + var(--vm) * 2.5); max-height: var(--listh); }
+.studio #toolgrid { left: var(--colx); right: auto; width: var(--colw); top: auto; bottom: var(--lb, 25vh); max-height: var(--listh); }
 .studio #brushes { left: calc(var(--colx) + var(--colw) + var(--vm) * 2); right: var(--c12); width: auto;
-  top: var(--listtop, auto); bottom: var(--b12, 20vh); max-height: none; }
-.studio #layers { right: var(--c12); width: calc(var(--vm) * 34.5); padding: 0; top: auto; bottom: var(--b12, 20vh); max-height: var(--listh12); }
+  top: var(--listtop, auto); bottom: var(--lb, 20vh); max-height: none; }
+.studio #layers { right: var(--c12); width: calc(var(--vm) * 34.5); padding: 0; top: auto; bottom: var(--lb, 20vh); max-height: var(--listh12); }
 .studio .wide #layers { max-height: var(--listh12); }
-.studio #colors { right: var(--c12); width: calc(var(--vm) * 51); top: auto; bottom: var(--b3, 25vh); }
+.studio #colors { right: var(--c12); width: calc(var(--vm) * 51); top: auto; bottom: var(--lb, 25vh); }
 /* the inserts: one column in column 3, its top level with the layers' head, its foot on the cup; the picture's
    sources in one row level with it, reaching left: the camera, the pictures, then PSD */
 .studio #addmenu.open { display: block; direction: ltr; }
 .studio #addmenu .acol { display: flex; flex-direction: column; align-items: center; gap: calc(var(--vm) * .4);
-  max-height: var(--acolh, none); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; padding: 6px 0; }
+  max-height: var(--acolh, none); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; padding: 0; }
 .studio #addmenu .ib { --btn: var(--abtn, 46px); --ico: calc(var(--abtn, 46px) * .86); flex: none; }
 .studio #addmenu .a-blank { display: none; }
 .studio #addmenu .a-text { order: 1; } .studio #addmenu .a-note { order: 2; } .studio #addmenu .a-pdf { order: 3; }
@@ -712,3 +712,8 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .stamp.sel { background: none; }
 .studio .stamp.sel canvas { transform: scale(1.06); filter: drop-shadow(0 0 2px rgba(255,200,90,.95)) drop-shadow(0 0 7px rgba(255,180,60,.75)); }
 .studio .stamp canvas { transition: transform .12s ease; }
+/* the table's two colours: the grid (the lines) and the T (the words), each in its colour */
+.studio .tswatch { gap: 14px; }
+.studio .tswatch .ib.tcol { --btn: 42px; --ico: 36px; }
+.studio .tswatch .ib.tcol canvas.pic { width: 36px; height: 36px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+.studio .tswatch .ib.tcol .tink { width: 32px; height: 32px; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }

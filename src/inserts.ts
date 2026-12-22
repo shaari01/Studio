@@ -388,6 +388,8 @@ export interface TableSpec {
   data: string[][];
   align: 'right' | 'center' | 'left';
   color: RGB;
+  /** the words' colour (left out: a darker shade of the lines') */
+  ink?: RGB;
   /** how solid the cells are: 1 white, 0 clear (only the lines and the words) */
   alpha: number;
   /** the words' size on the table, in its own pixels */
@@ -413,7 +415,7 @@ function tableCanvas(t: TableSpec) {
   for (let r = 1; r < rows; r++) { g.beginPath(); g.moveTo(0, r * rh); g.lineTo(W, r * rh); g.stroke(); }
   for (let i = 1; i < cols; i++) { const x = W - widths.slice(0, i).reduce((a, b) => a + b, 0); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
   g.lineWidth = lw * 1.6; g.strokeRect(0, 0, W, H);
-  g.textBaseline = 'middle'; g.fillStyle = rgbStr(shade(col, -0.2));
+  g.textBaseline = 'middle'; g.fillStyle = rgbStr(t.ink ?? shade(col, -0.2));
   t.data.forEach((r, ri) => r.forEach((s, ci) => {
     if (!s) return;
     g.font = `${ri ? 400 : 700} ${fs}px ${FONT}`;
@@ -448,7 +450,7 @@ export function insertTable(app: App) {
   const read = () => { spec.data = [...grid.rows].map((tr) => [...tr.cells].map((td) => (td.firstChild as HTMLInputElement).value)); };
   const paint = () => {
     // the window shows the table as it will stand: its colour, how solid, the words' side and size
-    const c = rgbStr(spec.color), head = rgbStr(shade(spec.color, 0.82)), ink = rgbStr(shade(spec.color, -0.2));
+    const c = rgbStr(spec.color), head = rgbStr(shade(spec.color, 0.82)), ink = rgbStr(spec.ink ?? shade(spec.color, -0.2));
     grid.style.setProperty('--tl', c); grid.style.setProperty('--th', head); grid.style.setProperty('--ti', ink);
     grid.style.setProperty('--ta', String(spec.alpha)); grid.style.setProperty('--tf', Math.max(11, Math.min(34, spec.px * app.view.s * 0.72)) + 'px');
     grid.style.setProperty('--tal', spec.align);
@@ -484,18 +486,32 @@ export function insertTable(app: App) {
   const smaller = btn(T_ICONS.size(false), () => { spec.px = Math.max(6, Math.round(spec.px / 1.15)); paint(); }, 'al on');
   const larger = btn(T_ICONS.size(true), () => { spec.px = Math.min(400, Math.round(spec.px * 1.15)); paint(); }, 'al on');
   look.append(...aligns, solid, smaller, larger);
-  // the colours: the one in hand and the recent ones, from the palette
-  const sw = document.createElement('div'); sw.className = 'tswatch';
-  const hexes = [...new Set([rgbStr(app.color), ...app.recent.map((h) => h)])].slice(0, 8);
-  for (const h of hexes) {
-    const d = document.createElement('button'); d.type = 'button'; d.className = 'sw'; d.style.background = h;
-    d.addEventListener('click', () => {
-      const tmp = makeCanvas(1, 1), tg = ctx2d(tmp); tg.fillStyle = h; tg.fillRect(0, 0, 1, 1);
-      const [r, g2, b] = tg.getImageData(0, 0, 1, 1).data; spec.color = { r, g: g2, b };
-      sw.querySelectorAll('.sw').forEach((x) => x.classList.toggle('sel', x === d)); paint();
-    });
-    sw.append(d);
+  // the colours, from the palette (the one in hand, then the recent ones): the lines' colour shown by the grid of the
+  // background's menu, the words' colour by a T; each tap takes the next colour
+  const palette: RGB[] = [];
+  for (const h of [rgbStr(app.color), ...app.recent]) {
+    const tmp = makeCanvas(1, 1), tg = ctx2d(tmp); tg.fillStyle = h; tg.fillRect(0, 0, 1, 1);
+    const [r, g2, b] = tg.getImageData(0, 0, 1, 1).data;
+    if (!palette.some((p) => p.r === r && p.g === g2 && p.b === b)) palette.push({ r, g: g2, b });
   }
+  const next = (c: RGB) => { const i = palette.findIndex((p) => p.r === c.r && p.g === c.g && p.b === c.b); return palette[(i + 1) % palette.length]; };
+  const gridPic = new Image(); gridPic.src = 'ui/grid.webp';
+  const lineCv = makeCanvas(84, 84);
+  const drawLine = () => {
+    const g = ctx2d(lineCv); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 84, 84);
+    if (!gridPic.complete || !gridPic.naturalWidth) return;
+    g.drawImage(gridPic, 0, 0, 84, 84);
+    // the grid in the lines' colour, its light and shade kept
+    g.globalCompositeOperation = 'color'; g.fillStyle = rgbStr(spec.color); g.fillRect(0, 0, 84, 84);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(gridPic, 0, 0, 84, 84);
+  };
+  gridPic.onload = drawLine;
+  const lineBtn = btn('', () => { spec.color = next(spec.color); drawLine(); paint(); }, 'tcol');
+  lineCv.className = 'pic'; lineBtn.append(lineCv); drawLine();
+  const inkSvg = () => `<svg viewBox="0 0 28 28" class="tink"><path d="M5 5 H23 V10 H16.6 V24 H11.4 V10 H5 Z" fill="${rgbStr(spec.ink ?? shade(spec.color, -0.2))}"/></svg>`;
+  const inkBtn = btn(inkSvg(), () => { spec.ink = next(spec.ink ?? spec.color); inkBtn.innerHTML = inkSvg(); paint(); }, 'tcol');
+  const sw = document.createElement('div'); sw.className = 'tswatch';
+  sw.append(lineBtn, inkBtn);
   const scroller = document.createElement('div'); scroller.className = 'tscroll'; scroller.append(grid);
   box.append(tools, look, sw, scroller);
   editor('table', box, async () => {

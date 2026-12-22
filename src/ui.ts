@@ -298,18 +298,23 @@ export class UI {
     const easel = pic(this.layersBtn), cup = pic(this.cup);
     const b3 = H - z(cup.top), b12 = H - z(easel.top), lim = H * (wide ? 0.03 : 0.51);
     const colw = 14.5 * vm, x = W - 38 * vm - colw;
-    // (the tools column keeps a small clear gap above the cup: 2.5 vm, as in style.css)
-    const listh = Math.max(60, H - b3 - 2.5 * vm - lim), listh12 = Math.max(60, H - b12 - lim);
+    // every list (tools, brushes, layers, inserts, the wheel) ends on one line: the foot of the tools column, a small
+    // clear gap (4 vm) above the tallest of the tabs (the artist's note)
+    const lb = Math.max(b3, b12) + 4 * vm;
+    const listh = Math.max(60, H - lb - lim), listh12 = listh;
     const rowh = Math.max(14, Math.min(44, Math.floor(listh / (wide ? 15 : 12))));
-    for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
+    for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lb', lb], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
       st.setProperty(k, v.toFixed(2) + 'px');
     // the artist's column: thirteen rows S apart (the middles of the tools' backs), every tool at one scale u, as large
     // as the column's width allows and small enough for all thirteen rows to fit
     const rows = 13, inner = colw - 16;
     const u = Math.max(0.05, Math.min((inner * 0.98) / UI.COL8.span, (listh - 6) / (rows * UI.COL8.S)));
     st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(UI.COL8.S)); st.setProperty('--span', String(UI.COL8.span));
-    // every tool's list starts level with the first tool (the pen) at the top of the column
-    if (this.toolGrid.classList.contains('open')) st.setProperty('--listtop', z(this.toolGrid.getBoundingClientRect().top) + 'px');
+    // every tool's list starts level with the top of the column: the top of the first tool, the pen, as it is seen
+    if (this.toolGrid.classList.contains('open')) {
+      const pen = this.toolBtns.pen?.querySelector('.pic')?.getBoundingClientRect();
+      st.setProperty('--listtop', z(pen ? pen.top : this.toolGrid.getBoundingClientRect().top) + 'px');
+    }
   }
   /** A tool from the cup: it is taken at once, and its own list follows to the right of the column (the cutter needs none). */
   private chooseTool(t: Tool) {
@@ -1161,7 +1166,7 @@ export class UI {
     if (STUDIO) {
       // ...and upright it rises no higher than the middle of the screen (a tall tablet): the wheel and its two rows of
       // squares (about a quarter of its width) fit between there and the tabs
-      const W0 = 51 * Math.min(z(innerWidth), z(innerHeight)) / 100, b3 = parseFloat(this.root.style.getPropertyValue('--b3')) || 0;
+      const W0 = 51 * Math.min(z(innerWidth), z(innerHeight)) / 100, b3 = parseFloat(this.root.style.getPropertyValue('--lb')) || 0;
       const room = innerWidth > innerHeight ? W0 : (z(innerHeight) * 0.49 - b3 - 24) / 1.27;
       W = Math.round(Math.max(W0 * 0.7, Math.min(W0, room)));
     }
@@ -1381,11 +1386,12 @@ export class UI {
     m.querySelector('.subpick')?.classList.remove('open');
     m.classList.add('open');
     if (STUDIO) {
-      // the law (docs/orders.md ch. 1 and 5): one column in column 3, its top level with the layers' head, its foot on
-      // the cup; the pictures as large as the column allows, closer together (and scrolling) when the list is short
+      // one column in column 3 (orders v8, ch. 5, and the artist's note): its top level with the top of the layers'
+      // head, its foot with the foot of the layers; what does not fit is scrolled with a finger
       const st = this.root.style, px = (k: string) => parseFloat(st.getPropertyValue(k)) || 0;
       const L = this.layers.getBoundingClientRect(), H = z(innerHeight);
-      const top = z(L.top), foot = H - px('--b3'), colw = px('--colw') || 58, vm = px('--vm') || 4.04;
+      const headPic = this.layers.querySelector('.head .pic')?.getBoundingClientRect();
+      const top = z(headPic ? headPic.top : L.top), foot = z(L.bottom), colw = px('--colw') || 58, vm = px('--vm') || 4.04;
       const room = Math.max(colw, foot - top), btnS = Math.max(colw * 0.62, Math.min(colw, (room - 12) / 7 - vm * 0.4));
       m.style.setProperty('--abtn', btnS.toFixed(2) + 'px');
       m.style.setProperty('--acolh', room.toFixed(2) + 'px');
