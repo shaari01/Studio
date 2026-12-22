@@ -738,3 +738,8 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #ui .ib :is(img, canvas).pic { filter: drop-shadow(0 calc(var(--vm) * .45) calc(var(--vm) * .5) rgba(0,0,0,.26)); }
 .studio #ui .ib.on :is(img, canvas).pic, .studio #ui .ib:active :is(img, canvas).pic {
   filter: drop-shadow(0 0 calc(var(--vm) * .7) rgba(255,214,130,.9)) drop-shadow(0 0 calc(var(--vm) * 1.6) rgba(255,196,90,.5)); }
+/* the glow is painted still, never animated nor scaled: an animated filter on a phone's graphics chip can spill into
+   a blurred box around the tool (the artist's picture, the roller); and no soft disc behind a tab or a button */
+.studio #ui .ib :is(img, canvas).pic { transition: none; }
+.studio #toolgrid .ib.on :is(img, canvas).pic, .studio #toolgrid .ib:active :is(img, canvas).pic { transform: none; }
+.studio #ui .ib:not(.edgetab)::before { display: none; }
