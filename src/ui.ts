@@ -289,7 +289,8 @@ export class UI {
     const easel = pic(this.layersBtn), cup = pic(this.cup);
     const b3 = H - z(cup.top), b12 = H - z(easel.top), lim = H * (wide ? 0.03 : 0.51);
     const colw = 14.5 * vm, x = W - 38 * vm - colw;
-    const listh = Math.max(60, H - b3 - lim), listh12 = Math.max(60, H - b12 - lim);
+    // (the tools column keeps a small clear gap above the cup: 2.5 vm, as in style.css)
+    const listh = Math.max(60, H - b3 - 2.5 * vm - lim), listh12 = Math.max(60, H - b12 - lim);
     const rowh = Math.max(14, Math.min(44, Math.floor(listh / (wide ? 15 : 12))));
     for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
       st.setProperty(k, v.toFixed(2) + 'px');
