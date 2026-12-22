@@ -2,6 +2,7 @@
 import { Brush, getTip, getGrain, softTip, knifeRelief, PenOpts, unitImg } from './brushes';
 import { LivePath, fitStroke, smoothAmount, SPt } from './smooth';
 import { RibbonWalker, ribbonTex, ribbonPreview } from './ribbon';
+import { buildBand, bandMesh, drawBand } from './rollerband';
 import { Doc, Layer, History, pixelCmd } from './doc';
 import type { Shield } from './shield';
 import { RGB, rgbStr, clamp, lerp, makeCanvas, ctx2d, Rect, emptyRect, rectUnionPt, clipRect, rectUnion, rgbToHsv, hsvToRgb, rng } from './util';
@@ -269,7 +270,7 @@ export class DabWalker {
 }
 
 // ---------------------------------------------------------------- calligraphy nib
-interface Walker { feed(p: Pt): void; finish(): void }
+interface Walker { feed(p: Pt): void; finish(): void; prepare?(): void }
 
 /**
  * The roller (orders v8, ch. 4): the unit, a mask in the colour in hand, laid again and again along the finger, each
@@ -297,55 +298,50 @@ function inkedUnit(name: string, color: RGB): HTMLCanvasElement | null {
 }
 export class RollerWalker implements Walker {
   private unit: HTMLCanvasElement | null;
-  private w: number; private h: number; private step: number;
-  private start: Pt | null = null;
-  private last: Pt | null = null;
-  private run = 0;        // path length since the last unit
-  private laid = 0;
-  constructor(private g: CanvasRenderingContext2D, private painter: Painter, name: string, color: RGB, size: number, smooth: number) {
+  private w: number; private h: number;
+  private pts: Pt[] = [];
+  private pending = false;
+  private run = 0;                       // how far the finger has gone
+  private box: Rect | null = null;       // where the band was drawn last, cleared before it is drawn again
+  private laid = false;
+  constructor(private g: CanvasRenderingContext2D, private painter: Painter, name: string, color: RGB, private size: number, private smooth: number) {
     this.unit = inkedUnit(name, color);
+    // a tap lays one unit as before: its larger side the size in hand
     const iw = this.unit?.width ?? 1, ih = this.unit?.height ?? 1, k = size / Math.max(iw, ih);
     this.w = iw * k; this.h = ih * k;
-    // touching at the smooth end, a gap of a whole unit at the rough end
-    this.step = this.w * (1 + (1 - clamp(smooth)) * 1.0);
-  }
-  private lay(x: number, y: number, ang: number) {
-    if (!this.unit) return;
-    const g = this.g;
-    g.save(); g.translate(x, y); g.rotate(ang);
-    g.drawImage(this.unit, -this.w / 2, -this.h / 2, this.w, this.h);
-    g.restore();
-    rectUnionPt(this.painter.dirty, x, y, Math.hypot(this.w, this.h) / 2 + 2);
-    this.laid++;
   }
   feed(p: Pt) {
-    if (!this.start) { this.start = this.last = p; return; }
-    const a = this.last!, dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
-    if (d < 1e-6) return;
-    const ang = Math.atan2(dy, dx);
-    // the first unit waits until the line has a direction, then stands at its start
-    if (!this.laid) {
-      if (Math.hypot(p.x - this.start.x, p.y - this.start.y) < Math.min(6, this.w * 0.25)) { return; }
-      const s = this.start;
-      this.lay(s.x, s.y, Math.atan2(p.y - s.y, p.x - s.x));
-      this.run = Math.hypot(p.x - s.x, p.y - s.y);
-      this.last = p;
-      return;
-    }
-    let t0 = 0;
-    this.run += d;
-    while (this.run >= this.step) {
-      // the point on this segment exactly one step from the last unit
-      const back = this.run - this.step, t = 1 - back / d;
-      if (t < t0) break;
-      this.lay(a.x + dx * t, a.y + dy * t, ang);
-      this.run -= this.step; t0 = t;
-    }
-    this.last = p;
+    const q = this.pts[this.pts.length - 1];
+    if (q) this.run += Math.hypot(p.x - q.x, p.y - q.y);
+    this.pts.push(p); this.pending = true;
+  }
+  /** Before each frame is shown: the band again, from the start of the line to the finger. */
+  prepare() { if (this.pending) { this.pending = false; this.draw(false); } }
+  /**
+   * The band: the size in hand is its width, a unit's length along the path its width times its picture's
+   * proportions. Smooth: the units touch; rough: a gap up to a whole unit between them.
+   */
+  private draw(fit: boolean) {
+    if (!this.unit || this.pts.length < 2 || this.run < Math.min(6, this.w * 0.25)) return;
+    const hw = this.size / 2, band = buildBand(this.pts, hw);
+    if (!band) return;
+    const unitLen = this.size * (this.unit.width / this.unit.height), gapK = 1 - clamp(this.smooth);
+    const mesh = bandMesh(band, hw, unitLen, gapK, fit);
+    const old = this.box;
+    if (old) this.g.clearRect(old.x, old.y, old.w, old.h);
+    this.box = mesh ? drawBand(this.g, this.unit, mesh) : null;
+    if (old) rectUnion(this.painter.dirty, old);
+    if (this.box) { rectUnion(this.painter.dirty, this.box); this.laid = true; }
   }
   finish() {
-    // a tap (or a line too short to turn) lays one unit, upright
-    if (!this.laid && this.start) this.lay(this.start.x, this.start.y, 0);
+    this.pending = false;
+    this.draw(true);
+    // a tap (or a line too short to turn) lays one unit, upright, as it always did
+    if (!this.laid && this.pts.length && this.unit) {
+      const s = this.pts[0];
+      this.g.drawImage(this.unit, s.x - this.w / 2, s.y - this.h / 2, this.w, this.h);
+      rectUnionPt(this.painter.dirty, s.x, s.y, Math.hypot(this.w, this.h) / 2 + 2);
+    }
   }
 }
 
@@ -496,7 +492,8 @@ export class StrokeEngine {
       this.bufUsed = emptyRect();
     }
     this.makeWalker();
-    this.live = new LivePath(st.smooth, 1 / viewScale, st.size, (p) => this.walker.feed(p));
+    // the roller's smooth and rough are the spacing of its units only: its line is steadied alike, never shaken
+    this.live = new LivePath(tool === 'roller' ? 0.8 : st.smooth, 1 / viewScale, st.size, (p) => this.walker.feed(p));
   }
 
   private makeWalker() {
@@ -541,7 +538,8 @@ export class StrokeEngine {
     if (!this.active) return false;
     this.live.finish();
     this.walker.finish();
-    if (this.ribbon || (smoothAmount(this.st.smooth) > 0.02 && this.raw.length > 3)) this.relay();
+    // the roller fits its own path (its smoothness is the spacing of its units, not a lag of the line)
+    if (this.tool !== 'roller' && (this.ribbon || (smoothAmount(this.st.smooth) > 0.02 && this.raw.length > 3))) this.relay();
     else this.flush();
     this.active = false;
     if (this.tool === 'cutter') return false;
@@ -593,6 +591,7 @@ export class StrokeEngine {
   /** Re-composite the stroke buffer over the snapshot in the region touched since last frame. */
   flush() {
     if (!this.layer || this.tool === 'cutter') return;
+    this.walker?.prepare?.();
     if (this.tool === 'smudge') {
       if (this.shield) { const r = clipRect(this.painter.dirty, this.doc.w, this.doc.h); if (r) this.shield.restoreGuarded(this.layer, this.pre, r); }
       rectUnion(this.total, this.painter.dirty); this.painter.dirty = emptyRect();

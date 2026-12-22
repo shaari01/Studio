@@ -31,9 +31,12 @@ function source(name: string) {
   let p = srcs.get(name);
   if (!p) {
     p = Promise.all([load(`ui/${name}.webp`), load(`ui/${name}-m.png`)]).then(([b, m]) => {
-      const w = b.naturalWidth, h = b.naturalHeight;
+      // no larger than the screen ever shows it (the palette's picture is 597 wide for a tab of a few dozen points):
+      // recolouring it then takes a fraction of the time, so the colour reaches the tab at once
+      const k = Math.min(1, 400 / Math.max(b.naturalWidth, b.naturalHeight));
+      const w = Math.round(b.naturalWidth * k), h = Math.round(b.naturalHeight * k);
       const c = makeCanvas(w, h), g = ctx2d(c, { willReadFrequently: true });
-      g.drawImage(b, 0, 0); const base = g.getImageData(0, 0, w, h);
+      g.drawImage(b, 0, 0, w, h); const base = g.getImageData(0, 0, w, h);
       g.clearRect(0, 0, w, h); g.drawImage(m, 0, 0, w, h);
       const md = g.getImageData(0, 0, w, h).data, mask = new Uint8ClampedArray(w * h);
       for (let i = 0; i < w * h; i++) mask[i] = md[i * 4];
@@ -109,13 +112,18 @@ let timer = 0, tries = 0;
 export function tintAll(root: ParentNode, col: RGB, now = false) {
   // a colour dragged across the wheel or the eyedropper changes many times a second: recolour once it rests
   clearTimeout(timer);
-  if (!now) { timer = window.setTimeout(() => tintAll(root, col, true), 90); return; }
+  if (!now) { timer = window.setTimeout(() => tintAll(root, col, true), 40); return; }
   const t = ++token;
   let missed = false;
   // dark pictures (the charcoal) are shown on a canvas, not as a picture: a tablet's or phone's dark mode inverts
   // dark pictures (the black charcoal came out white), never what is drawn on a canvas
   root.querySelectorAll<HTMLImageElement>('img[data-plain]').forEach((im) => { plainCanvas(im); });
-  const all = [...root.querySelectorAll<HTMLImageElement>('img[data-tint]')].map(async (im) => {
+  // the palette first (the colour shows where the eye is), then the rest, one at a time, each after the screen has
+  // had its turn
+  const ims = [...root.querySelectorAll<HTMLImageElement>('img[data-tint]')].sort((a, b) => (b.dataset.tint === 'palette' ? 1 : 0) - (a.dataset.tint === 'palette' ? 1 : 0));
+  const all = ims.map(async (im, i) => {
+    if (i) await new Promise((r) => setTimeout(r, 0));
+    if (t !== token) return;
     const url = await tintedUrl(im.dataset.tint!, col);
     if (!url.startsWith('data:')) missed = true;
     if (t === token) im.src = url;
