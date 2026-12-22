@@ -634,3 +634,34 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 #toolgrid > .ib[style*="--ends"] { height: calc(var(--iw, 82.8px) * (var(--ends) + var(--pre, 0)) + var(--G, 10px)); }
 #toolgrid > .ib[style*="--ends"] :is(img, canvas).pic { position: absolute; left: 50%; top: 50%; width: var(--iw, 82.8px); height: calc(var(--iw, 82.8px) / var(--asp)); max-width: none;
   translate: -50% calc(-50% + (0.5 - var(--mid)) * var(--iw, 82.8px) / var(--asp) + var(--pre, 0) * var(--iw, 82.8px) / 2); }
+
+/* ================================================ the law (docs/orders.md, chapter 1)
+   Every size is a share of the screen: the interface is drawn at 1/404 of the screen's short side (the zoom set in
+   ui.ts), so one vm below is always 1% of that side, on a phone or a tablet, upright or on its side.
+   From the right edge: columns 1 and 2 (layers, brushes) from 1.5 to 36 vm, column 3 (tools, inserts) from 38 to
+   52.5 vm. The three tabs (48.5 vm together) stand under them: the easel under column 1, the palette under column 2,
+   the cup under column 3. Every list stands on the tabs under it and grows upward with what it holds, up to the
+   middle of the screen upright and almost to the top on its side, then scrolls. */
+.studio #ui { --vm: 4.04px; --dk: calc(var(--vm) * 16.17); --dockh: var(--dk); --c12: calc(var(--sar) + var(--vm) * 1.5); }
+.studio #dock { right: calc(var(--sar) + var(--vm) * 2); bottom: calc(var(--sab) + var(--vm) * .6); gap: calc(var(--vm) * 1.1); }
+.studio #toolgrid { left: var(--colx); right: auto; width: var(--colw); top: auto; bottom: var(--b3, 25vh); max-height: var(--listh); }
+.studio #brushes { left: calc(var(--colx) + var(--colw) + var(--vm) * 2); right: var(--c12); width: auto;
+  top: var(--listtop, auto); bottom: var(--b12, 20vh); max-height: none; }
+.studio #layers { right: var(--c12); width: calc(var(--vm) * 34.5); padding: 0; top: auto; bottom: var(--b12, 20vh); max-height: var(--listh12); }
+.studio .wide #layers { max-height: var(--listh12); }
+.studio #colors { right: var(--c12); width: calc(var(--vm) * 51); top: auto; bottom: var(--b3, 25vh); }
+/* the inserts: one column in column 3, its top level with the layers' head, its foot on the cup; the picture's
+   sources in one row level with it, reaching left: the camera, the pictures, then PSD */
+.studio #addmenu.open { display: block; direction: ltr; }
+.studio #addmenu .acol { display: flex; flex-direction: column; align-items: center; gap: calc(var(--vm) * .4);
+  max-height: var(--acolh, none); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; padding: 6px 0; }
+.studio #addmenu .ib { --btn: var(--abtn, 46px); --ico: calc(var(--abtn, 46px) * .86); flex: none; }
+.studio #addmenu .a-blank { display: none; }
+.studio #addmenu .a-text { order: 1; } .studio #addmenu .a-note { order: 2; } .studio #addmenu .a-pdf { order: 3; }
+.studio #addmenu .a-table { order: 4; } .studio #addmenu .a-video { order: 5; } .studio #addmenu .a-audio { order: 6; }
+.studio #addmenu .a-addimg { order: 7; }
+.studio #addmenu .subpick { position: absolute; right: 100%; top: var(--subtop, 0); padding: 0 calc(var(--vm) * 1) 0 0;
+  gap: calc(var(--vm) * .8); flex-direction: row-reverse; grid-column: auto; }
+/* under the wheel: two rows of eight squares, as wide as the wheel */
+.studio #colors .swrow { gap: calc(var(--vm) * 1); }
+.studio #colors .swrow .sw, .studio #colors .swrow.recent .sw { flex: 0 0 calc((100% - var(--vm) * 7) / 8); max-width: none; height: auto; aspect-ratio: 1; border-radius: calc(var(--vm) * 1.2); }

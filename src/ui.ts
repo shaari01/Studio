@@ -39,7 +39,10 @@ function onTap(e: HTMLElement, tap: () => void, long?: () => void) {
 /** Studio on a tablet: the whole interface is drawn larger, by one factor (a phone keeps 1, untouched).
  *  Inside it, sizes and places are in its own units: a screen distance is divided by K. */
 export let K = 1;
-const uiFactor = () => (STUDIO ? Math.max(1, Math.min(1.8, Math.min(innerWidth, innerHeight) / 430)) : 1);
+// Studio (the law, docs/orders.md ch. 1): every measure of the interface is a share of the screen's short side. One
+// scale does it: the interface is drawn in units of 1/404 of that side (the tabs together are 48.5% of it), so a phone
+// and a tablet, upright or on its side, show the same proportions. Sketch keeps its own sizes.
+const uiFactor = () => (STUDIO ? Math.min(innerWidth, innerHeight) / 404 : 1);
 const z = (v: number) => v / K;
 /** Pixels per unit of the interface: the screen's own, times K on a tablet, so drawn pictures stay sharp there too. */
 const udpr = (cap: number) => Math.min(cap, devicePixelRatio || 1) * K;
@@ -67,7 +70,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', K > 1); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', STUDIO && Math.min(innerWidth, innerHeight) >= 600); this.root.style.setProperty('--k', String(K)); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -258,32 +261,30 @@ export class UI {
   /** The tools column stands over the cup; the list of the tool chosen opens to its right, over the palette and the easel. */
   private placeToolPanel() {
     if (!this.cup) return;
-    const r = this.cup.getBoundingClientRect(), st = this.root.style;
-    // a screen on its side (phone or tablet): the tools and their list reach from the top of the screen down to the
-    // dock, thirteen rows, the airbrush a little taller; upright, half the height
+    const st = this.root.style;
     const wide = innerWidth > innerHeight;
     this.root.classList.toggle('wide', wide);
-    // on its side the tools and their list reach up almost to the top of the screen; upright they rise to about the
-    // middle of the screen, as before (the artist's choice)
-    const avail = wide ? z(r.top) - 18 : z(innerHeight) * 0.5 - 12;
-    const colw = 90, rowh = wide ? Math.max(16, Math.min(44, Math.floor(avail / 15))) : Math.max(24, Math.min(34, Math.floor(avail / 12)));
-    st.setProperty('--listh', Math.round(wide ? avail : Math.min(z(innerHeight) * 0.5, z(r.top) - 18)) + 'px');
-    const x = Math.max(6, Math.min(z(innerWidth) - 200, z(r.left + r.width / 2) - colw / 2));
-    st.setProperty('--colx', x + 'px'); st.setProperty('--colw', colw + 'px'); st.setProperty('--rowh', rowh + 'px');
+    // the law (docs/orders.md ch. 1), in hundredths of the screen's short side (vm), measured from the right edge:
+    // columns 1 and 2 (layers, brushes) from 1.5 to 36; column 3 (tools, inserts) from 38 to 52.5; every list's foot
+    // on the tabs under it, and its top no higher than the middle of the screen upright, 3% from the top on its side
+    const W = z(innerWidth), H = z(innerHeight), vm = Math.min(W, H) / 100;
+    const easel = this.layersBtn.getBoundingClientRect(), cup = this.cup.getBoundingClientRect();
+    const b3 = H - z(cup.top), b12 = H - z(easel.top), lim = H * (wide ? 0.03 : 0.51);
+    const colw = 14.5 * vm, x = W - 38 * vm - colw;
+    const listh = Math.max(60, H - b3 - lim), listh12 = Math.max(60, H - b12 - lim);
+    const rowh = Math.max(14, Math.min(44, Math.floor(listh / (wide ? 15 : 12))));
+    for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
+      st.setProperty(k, v.toFixed(2) + 'px');
     // each tool's row is as tall as its ends, with even gaps (an eighth of a tool's length) between them; on a short
     // screen every tool shrinks alike until all of them fit, the eraser included
     const keys = wide ? ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'sponge-long', 'smudge', 'cutter', 'ruler', 'eraser-long']
       : ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler'];
-    const listh = wide ? avail : Math.min(z(innerHeight) * 0.5, z(r.top) - 18), gapK = 0.125, extra = wide ? 0 : rowh + 6;
+    const gapK = 0.125, extra = wide ? 0 : rowh + 6;
     const sum = keys.reduce((t, k) => t + UI.GEOM[k][1] + (UI.PRE[k] ?? 0), 0) + keys.length * gapK;
-    const iw = Math.max(40, Math.min(colw * 0.92, (listh - extra - 6) / sum));
+    const iw = Math.max(24, Math.min(colw * 0.92, (listh - extra - 6) / sum));
     st.setProperty('--iw', iw.toFixed(2) + 'px'); st.setProperty('--G', (iw * gapK).toFixed(2) + 'px');
-    // every tool's list starts level with the first tool (the pen) at the top of the column, however short it is
-    if (this.toolGrid.classList.contains('open')) {
-      const g = this.toolGrid.getBoundingClientRect();
-      st.setProperty('--listtop', z(g.top) + 'px');
-      st.setProperty('--listmax', Math.max(120, z(this.cup.getBoundingClientRect().top - g.top) - 6) + 'px');
-    }
+    // every tool's list starts level with the first tool (the pen) at the top of the column
+    if (this.toolGrid.classList.contains('open')) st.setProperty('--listtop', z(this.toolGrid.getBoundingClientRect().top) + 'px');
   }
   /** A tool from the cup: it is taken at once, and its own list follows to the right of the column (the cutter needs none). */
   private chooseTool(t: Tool) {
@@ -404,7 +405,7 @@ export class UI {
     if (!(STUDIO && (p === this.layers || p === this.colors))) this.app.commitFloat();
     const open = !p.classList.contains('open');
     this.closePanels();
-    if (open) { p.classList.add('open'); onOpen?.(); }
+    if (open) { if (STUDIO) this.placeToolPanel(); p.classList.add('open'); onOpen?.(); }
     this.layersBtn.classList.toggle('on', this.layers.classList.contains('open'));
     if (STUDIO) this.drop.classList.toggle('on', this.colors.classList.contains('open'));
     this.refreshDock();
@@ -1070,13 +1071,15 @@ export class UI {
     return this.scope.complete && this.scope.naturalWidth ? this.scope : null;
   }
   private drawWheel() {
-    // Studio: the wheel spans from the cup's left edge to the right of the screen
+    // Studio: the wheel spans the three columns, 51% of the screen's short side (the law, docs/orders.md ch. 1); one
+    // size and one place, never measured from the panel while it rises
     let W = 236;
-    if (STUDIO && this.cup) {
-      // measured from the layout, never from the panel while it rises into place: the wheel keeps one size and one place
-      const right = z(innerWidth) - (parseFloat(getComputedStyle(this.colors).right) || 8);
-      W = Math.round(Math.max(150, Math.min(240, right - z(this.cup.getBoundingClientRect().left))));
-      this.colors.style.width = W + 'px';
+    if (STUDIO) {
+      // ...and upright it rises no higher than the middle of the screen (a tall tablet): the wheel and its two rows of
+      // squares (about a quarter of its width) fit between there and the tabs
+      const W0 = 51 * Math.min(z(innerWidth), z(innerHeight)) / 100, b3 = parseFloat(this.root.style.getPropertyValue('--b3')) || 0;
+      const room = innerWidth > innerHeight ? W0 : (z(innerHeight) * 0.49 - b3 - 24) / 1.27;
+      W = Math.round(Math.max(W0 * 0.7, Math.min(W0, room)));
     }
     // the canvas reaches a little beyond the wheel all round, so the scope on the ring is never cut at the edge;
     // the wheel itself keeps its size and place
@@ -1147,7 +1150,7 @@ export class UI {
     this.shadesRow.replaceChildren();
     // one square glows, never several: shades can repeat (every dark shade of black is black), so the colour's own
     // place in the row wins, then the first that matches; a recent colour glows only when no shade does
-    const shades = [0.82, 0.62, 0.42, 0.22, 0, -0.22, -0.42, -0.62, -0.82].map((t) => roundRgb(shade(this.base, t)));
+    const shades = (STUDIO ? [0.82, 0.6, 0.38, 0.18, 0, -0.3, -0.56, -0.82] : [0.82, 0.62, 0.42, 0.22, 0, -0.22, -0.42, -0.62, -0.82]).map((t) => roundRgb(shade(this.base, t)));
     const hs = shades.map(hex), pick = hs[4] === cur ? 4 : hs.indexOf(cur);
     for (let i = 0; i < shades.length; i++) {
       const c = shades[i], h = hs[i];
@@ -1158,7 +1161,8 @@ export class UI {
     }
     this.recentRow.replaceChildren();
     let lit = pick >= 0;
-    for (const h of this.app.recent) {
+    // Studio: two rows of eight squares under the wheel, as wide as it
+    for (const h of STUDIO ? this.app.recent.slice(0, 8) : this.app.recent) {
       const on = !lit && h === cur; if (on) lit = true;
       const s = el('div', 'sw' + (on ? ' sel' : ''));
       s.style.background = h;
@@ -1267,7 +1271,8 @@ export class UI {
       onTap(gal, go((x, a) => x.insertPhoto(a)));
       onTap(cam, go((x, a) => x.insertCamera(a)));
       onTap(lay, go((x, a) => x.insertPsd(a)));
-      photo.append(gal, cam, lay);
+      // Studio: one row reaching left from the picture item: the camera, the pictures, then PSD
+      if (STUDIO) photo.append(cam, gal, lay); else photo.append(gal, cam, lay);
       // read from the right: new layer, text, note, table / PDF, picture, video, sound
       const items: [string, () => void][] = [
         [I.pic('blank'), () => { m.classList.remove('open'); this.addLayer(); }],
@@ -1275,38 +1280,32 @@ export class UI {
         [I.pic('note'), go((x, a) => x.insertNote(a))],
         [I.pic('table'), go((x, a) => x.insertTable(a))],
         [I.pic('pdf'), go((x, a) => x.insertPdf(a))],
-        [I.pic('addimg'), () => { photo.classList.toggle('open'); photo.style.setProperty('--subtop', (m.querySelector('.a-addimg') as HTMLElement)?.offsetTop + 'px'); }],
+        [I.pic('addimg'), () => { photo.classList.toggle('open'); const it = m.querySelector('.a-addimg') as HTMLElement; photo.style.setProperty('--subtop', (STUDIO ? z(it.getBoundingClientRect().top - m.getBoundingClientRect().top) : it.offsetTop) + 'px'); }],
         [I.pic('video'), go((x, a) => x.insertVideo(a))],
         [I.pic('audio'), go((x, a) => x.insertAudio(a))],
       ];
       // each item is named by its picture, so a screen on its side can show them as one column in its own order
       const names = ['blank', 'text', 'note', 'table', 'pdf', 'addimg', 'video', 'audio'];
-      items.forEach(([svg, f], i) => { const b = btn(svg, 'a-' + names[i]); onTap(b, f); m.append(b); });
+      // Studio: the items in a column of their own that may scroll, so the picture's sources beside it are never cut
+      const host = STUDIO ? el('div', 'acol') : m;
+      items.forEach(([svg, f], i) => { const b = btn(svg, 'a-' + names[i]); onTap(b, f); host.append(b); });
+      if (host !== m) m.append(host);
       m.append(photo);
       this.root.append(m);
     }
     m.querySelector('.subpick')?.classList.remove('open');
     m.classList.add('open');
     if (STUDIO) {
-      // right next to the "+" that opened it: above it when there is room, else just under it
-      const r = this.insertBtn.getBoundingClientRect(), h = m.offsetHeight;
-      const L = this.layers.getBoundingClientRect();
-      if (innerWidth > innerHeight) {
-        // on its side (the artist's design): one column right beside the list, from its top down, without the new
-        // layer (it is at the top of the list already); the pictures as large as the height allows
-        const top = z(L.top), btnS = Math.max(34, Math.min(52, Math.floor((z(innerHeight) - top - 8) / 7)));
-        m.style.setProperty('--abtn', btnS + 'px');
-        m.style.right = z(innerWidth - L.left) + 4 + 'px';
-        m.style.bottom = 'auto'; m.style.top = top + 'px';
-      } else if (K === 1 && z(r.top) - h - 8 > 8) {
-        // on a phone, upright: above the + when there is room
-        m.style.right = Math.max(8, z(innerWidth - r.right) - 6) + 'px';
-        m.style.top = 'auto'; m.style.bottom = z(innerHeight - r.top) + 6 + 'px';
-      } else {
-        // a tablet upright, or no room above: beside the list, to its left, never over its rows
-        m.style.right = z(innerWidth - L.left) + 8 + 'px';
-        m.style.bottom = 'auto'; m.style.top = Math.max(8, Math.min(z(innerHeight) - h - 8, z(r.top))) + 'px';
-      }
+      // the law (docs/orders.md ch. 1 and 5): one column in column 3, its top level with the layers' head, its foot on
+      // the cup; the pictures as large as the column allows, closer together (and scrolling) when the list is short
+      const st = this.root.style, px = (k: string) => parseFloat(st.getPropertyValue(k)) || 0;
+      const L = this.layers.getBoundingClientRect(), H = z(innerHeight);
+      const top = z(L.top), foot = H - px('--b3'), colw = px('--colw') || 58, vm = px('--vm') || 4.04;
+      const room = Math.max(colw, foot - top), btnS = Math.max(colw * 0.62, Math.min(colw, (room - 12) / 7 - vm * 0.4));
+      m.style.setProperty('--abtn', btnS.toFixed(2) + 'px');
+      m.style.setProperty('--acolh', room.toFixed(2) + 'px');
+      m.style.left = px('--colx') + 'px'; m.style.width = colw + 'px'; m.style.right = 'auto';
+      m.style.top = top + 'px'; m.style.bottom = 'auto';
     }
   }
   private thumbSize() {
