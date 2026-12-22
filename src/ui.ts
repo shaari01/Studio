@@ -150,6 +150,19 @@ export class UI {
     'sponge-long': [3.13, 0.2667, 0.496], 'eraser-long': [3.103, 0.2139, 0.522],
     roller: [3.956, 0.2306, 0.489],
   };
+  /** The artist's column (tools/icons/mktools8.py), in the pixels of the artist's picture: every tool at one scale, the
+   *  backs of all of them on one line, and the middles of the backs evenly spaced, S apart. For each tool: its width,
+   *  its height, the middle of its back from its top, and the gap from its right side to the line of the backs. */
+  private static readonly COL8 = { S: 149.6, span: 403 };
+  private static readonly TOOL8: Record<string, [number, number, number, number]> = {
+    pen: [385, 80, 41.0, 2], brush: [389, 66, 34.4, 1], marker: [386, 74, 37.5, 1], pastel: [386, 76, 37.0, 1], paint: [389, 87, 39.7, 2],
+    knife: [392, 80, 36.7, 2], airbrush: [402, 148, 84.5, 1], roller: [397, 100, 45.7, 0], charcoal: [386, 73, 34.1, 1], smudge: [385, 68, 33.0, 1],
+    ruler: [387, 84, 41.5, 1], cutter: [387, 102, 41.1, 4], sponge: [194, 123, 68.6, 193], eraser: [155, 117, 65.6, 1],
+  };
+  private static col8(b: HTMLElement, key: string) {
+    const [w, h, back, rx] = UI.TOOL8[key];
+    for (const [k, v] of [['--w', w], ['--h', h], ['--back', back], ['--rx', rx]] as [string, number][]) b.style.setProperty(k, String(v));
+  }
   /** Room a tool needs above its row beyond the even gap, in its lengths: the airbrush's cup would touch the knife. */
   private static readonly PRE: Record<string, number> = { airbrush: 0.095 };
   private static geom(b: HTMLElement, key: string) {
@@ -191,7 +204,7 @@ export class UI {
     for (const t of UI.STUDIO_TOOLS) {
       const b = btn(UI.toolPic(t));
       b.classList.add('t-' + t);
-      if (UI.GEOM[t]) UI.geom(b, t);
+      if (UI.TOOL8[t]) UI.col8(b, t); else if (UI.GEOM[t]) UI.geom(b, t);
       onTap(b, () => this.chooseTool(t));
       this.toolBtns[t] = b;
       (t === 'sponge' || t === 'eraser' ? pair : g).append(b);
@@ -271,21 +284,20 @@ export class UI {
     // columns 1 and 2 (layers, brushes) from 1.5 to 36; column 3 (tools, inserts) from 38 to 52.5; every list's foot
     // on the tabs under it, and its top no higher than the middle of the screen upright, 3% from the top on its side
     const W = z(innerWidth), H = z(innerHeight), vm = Math.min(W, H) / 100;
-    const easel = this.layersBtn.getBoundingClientRect(), cup = this.cup.getBoundingClientRect();
+    // measured from the pictures themselves (the cup's tools rise above its button): the lists stand on what is seen
+    const pic = (b: HTMLElement) => (b.querySelector('.pic') ?? b).getBoundingClientRect();
+    const easel = pic(this.layersBtn), cup = pic(this.cup);
     const b3 = H - z(cup.top), b12 = H - z(easel.top), lim = H * (wide ? 0.03 : 0.51);
     const colw = 14.5 * vm, x = W - 38 * vm - colw;
     const listh = Math.max(60, H - b3 - lim), listh12 = Math.max(60, H - b12 - lim);
     const rowh = Math.max(14, Math.min(44, Math.floor(listh / (wide ? 15 : 12))));
     for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
       st.setProperty(k, v.toFixed(2) + 'px');
-    // each tool's row is as tall as its ends, with even gaps (an eighth of a tool's length) between them; on a short
-    // screen every tool shrinks alike until all of them fit, the eraser included
-    // (orders v8, ch. 3: the sponge and the eraser side by side in the last row, upright and on its side alike)
-    const keys = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'roller', 'charcoal', 'smudge', 'ruler', 'cutter'];
-    const gapK = 0.125, extra = rowh + 6;
-    const sum = keys.reduce((t, k) => t + UI.GEOM[k][1] + (UI.PRE[k] ?? 0), 0) + keys.length * gapK;
-    const iw = Math.max(24, Math.min(colw * 0.92, (listh - extra - 6) / sum));
-    st.setProperty('--iw', iw.toFixed(2) + 'px'); st.setProperty('--G', (iw * gapK).toFixed(2) + 'px');
+    // the artist's column: thirteen rows S apart (the middles of the tools' backs), every tool at one scale u, as large
+    // as the column's width allows and small enough for all thirteen rows to fit
+    const rows = 13, inner = colw - 16;
+    const u = Math.max(0.05, Math.min((inner * 0.98) / UI.COL8.span, (listh - 6) / (rows * UI.COL8.S)));
+    st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(UI.COL8.S)); st.setProperty('--span', String(UI.COL8.span));
     // every tool's list starts level with the first tool (the pen) at the top of the column
     if (this.toolGrid.classList.contains('open')) st.setProperty('--listtop', z(this.toolGrid.getBoundingClientRect().top) + 'px');
   }
