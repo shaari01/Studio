@@ -724,3 +724,17 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio .tswatch .ib.tcol { --btn: 42px; --ico: 36px; }
 .studio .tswatch .ib.tcol canvas.pic { width: 36px; height: 36px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 .studio .tswatch .ib.tcol .tink { width: 32px; height: 32px; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+
+/* ------------------------------------------------ the artist's notes after the structure law */
+/* a finger on an icon scrolls its list too (a button had stopped the browser from panning, so the inserts never moved) */
+.studio #addmenu .acol .ib, .studio #toolgrid .ib, .studio .stampgrid .ib, .studio .unitgrid .ib { touch-action: pan-y; }
+/* the inserts a few pixels smaller and closer, the picture filling its place; room each side for the glow */
+.studio #addmenu .ib { --ico: calc(var(--abtn, 46px) * .94); }
+.studio #addmenu .acol { gap: 0; padding: calc(var(--vm) * 1.2) calc(var(--vm) * 2); margin: calc(var(--vm) * -1.2) calc(var(--vm) * -2); }
+/* the tools always fit their slot (the ladder), so nothing about them is ever cut: the glow spreads in full */
+.studio #toolgrid { overflow: visible; }
+/* every icon of the app stands on a light shadow; the one in hand (or under the finger) loses its shadow and takes a
+   light glow all round instead, never cut by its list */
+.studio #ui .ib :is(img, canvas).pic { filter: drop-shadow(0 calc(var(--vm) * .45) calc(var(--vm) * .5) rgba(0,0,0,.26)); }
+.studio #ui .ib.on :is(img, canvas).pic, .studio #ui .ib:active :is(img, canvas).pic {
+  filter: drop-shadow(0 0 calc(var(--vm) * .7) rgba(255,214,130,.9)) drop-shadow(0 0 calc(var(--vm) * 1.6) rgba(255,196,90,.5)); }

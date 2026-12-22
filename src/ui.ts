@@ -1417,7 +1417,7 @@ export class UI {
       const L = this.layers.getBoundingClientRect(), H = z(innerHeight);
       const headPic = this.layers.querySelector('.head .pic')?.getBoundingClientRect();
       const top = z(headPic ? headPic.top : L.top), foot = z(L.bottom), colw = px('--colw') || 58, vm = px('--vm') || 4.04;
-      const room = Math.max(colw, foot - top), btnS = colw * 0.8; // the artist's note: a little larger, clear on a busy picture; the rest is scrolled
+      const room = Math.max(colw, foot - top), btnS = colw * 0.7; // the artist's notes: clear on a busy picture, yet a few pixels smaller and closer together, so more fit; the rest is scrolled
       m.style.setProperty('--abtn', btnS.toFixed(2) + 'px');
       m.style.setProperty('--acolh', room.toFixed(2) + 'px');
       m.style.left = px('--colx') + 'px'; m.style.width = colw + 'px'; m.style.right = 'auto';

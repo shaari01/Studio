@@ -153,11 +153,15 @@ export async function cupWithTool(tool: string, col: RGB): Promise<string> {
   g.scale(2, 2);
   g.drawImage(back, 0, 0, FW, FH);
   const [rot, size0] = STAND[tool] ?? [80, 168, 32];
-  const L = 372 * (size0 / 168), depth = 128;
-  // the opening's middle, and the tool sunk `depth` below it
-  const ox = 182, oy = 250, a = (rot * Math.PI) / 180, half = (L / 2) * Math.abs(Math.sin(a));
+  // the artist's note: every tool a little larger in the cup, so the hand knows what it holds; a long tool keeps its
+  // top just inside the frame and sinks the rest into the cup, a short one (the sponge, the eraser) rises out of the
+  // opening instead of drowning in it
+  const L = 372 * (size0 / 168) * 1.2;
+  const ox = 182, oy = 250, a = (rot * Math.PI) / 180;
+  const k1 = L / Math.max(t.naturalWidth, t.naturalHeight);
+  const tall = Math.abs(Math.sin(a)) * t.naturalWidth * k1 + Math.abs(Math.cos(a)) * t.naturalHeight * k1;
   g.save();
-  g.translate(ox, oy + depth - half - (rot < 30 ? 30 : 0)); g.rotate(a);
+  g.translate(ox, Math.max(10 + tall / 2, oy - tall * 0.22)); g.rotate(a);
   g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
   const k2 = L / Math.max(t.naturalWidth, t.naturalHeight), w = t.naturalWidth * k2, h = t.naturalHeight * k2;
   g.drawImage(t, -w / 2, -h / 2, w, h);
