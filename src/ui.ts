@@ -307,7 +307,10 @@ export class UI {
     // every list (tools, brushes, layers, inserts, the wheel) ends on one line: the foot of the tools column, a small
     // clear gap (4 vm) above the tallest of the tabs (the artist's note)
     const lb = Math.max(b3, b12) + 4 * vm;
-    const listh = Math.max(60, H - lb - lim), listh12 = listh;
+    // the tools at full measure (17.8 vm long, rungs 138 apart) need this much height; where the slot is shorter (an
+    // upright tablet) the column rises above the middle, and its top is the top limit of every list (the artist's word)
+    const SMIN = 138, need = (12 * SMIN + UI.TOOL8.pen[2] + UI.TOOL8.sponge[1] - UI.TOOL8.sponge[2]) * (17.8 * vm) / UI.COL8.span;
+    const listh = Math.max(60, H - lb - lim, Math.min(need, H - lb - H * 0.03)), listh12 = listh;
     const rowh = Math.max(14, Math.min(44, Math.floor(listh / (wide ? 15 : 12))));
     for (const [k, v] of [['--vm', vm], ['--colx', x], ['--colw', colw], ['--rowh', rowh], ['--b3', b3], ['--b12', b12], ['--lb', lb], ['--lim', lim], ['--listh', listh], ['--listh12', listh12]] as [string, number][])
       st.setProperty(k, v.toFixed(2) + 'px');
@@ -320,7 +323,7 @@ export class UI {
     // its tip on the left edge of column 3, reaching right past it; smaller only where the slot is too short for the
     // thirteen rungs (an upright tablet). The rungs never closer than 138 of the artist's pixels: the airbrush's cup
     // and the cutter's body then still clear the tools above them
-    const rows = 13, S = UI.COL8.S, SMIN = 138, span = UI.COL8.span;
+    const rows = 13, S = UI.COL8.S, span = UI.COL8.span;
     const above = UI.TOOL8.pen[2], below = UI.TOOL8.sponge[1] - UI.TOOL8.sponge[2];
     const u = Math.max(0.05, Math.min((17.8 * vm) / span, listh / ((rows - 1) * SMIN + above + below)));
     const step = (listh - (above + below) * u) / (rows - 1), tw = Math.max(colw, span * u);
