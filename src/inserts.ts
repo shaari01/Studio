@@ -383,54 +383,141 @@ export function insertNote(app: App) {
   setTimeout(() => ta.focus(), 30);
 }
 
+/** A table (Studio): its cells and its settings, kept on the layer so it can be opened and changed again. */
+export interface TableSpec {
+  data: string[][];
+  align: 'right' | 'center' | 'left';
+  color: RGB;
+  /** how solid the cells are: 1 white, 0 clear (only the lines and the words) */
+  alpha: number;
+  /** the words' size on the table, in its own pixels */
+  px: number;
+}
+
+function tableCanvas(t: TableSpec) {
+  const fs = t.px, rows = t.data.length, cols = t.data[0]?.length ?? 1;
+  const m = makeCanvas(4, 4), mg = ctx2d(m);
+  const pad = fs * 0.7, rh = fs * 2;
+  const widths = Array.from({ length: cols }, (_, c) => Math.max(fs * 3.2, ...t.data.map((r, ri) => { mg.font = `${ri ? 400 : 700} ${fs}px ${FONT}`; return mg.measureText(r[c] || '').width + pad * 2; })));
+  const W = widths.reduce((a, b) => a + b, 0), H = rh * rows, lw = Math.max(1, fs * 0.07);
+  const c = makeCanvas(Math.ceil(W + lw * 2), Math.ceil(H + lw * 2)), g = ctx2d(c);
+  g.translate(lw, lw);
+  const col = t.color;
+  // Arabic first: the columns run from the right, as typed
+  const xs: number[] = []; let acc = 0;
+  for (let i = 0; i < cols; i++) { xs.push(W - acc - widths[i]); acc += widths[i]; }
+  g.globalAlpha = t.alpha; g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = rgbStr(shade(col, 0.82)); g.fillRect(0, 0, W, rh);
+  g.globalAlpha = 1;
+  g.strokeStyle = rgbStr(col); g.lineWidth = lw;
+  for (let r = 1; r < rows; r++) { g.beginPath(); g.moveTo(0, r * rh); g.lineTo(W, r * rh); g.stroke(); }
+  for (let i = 1; i < cols; i++) { const x = W - widths.slice(0, i).reduce((a, b) => a + b, 0); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  g.lineWidth = lw * 1.6; g.strokeRect(0, 0, W, H);
+  g.textBaseline = 'middle'; g.fillStyle = rgbStr(shade(col, -0.2));
+  t.data.forEach((r, ri) => r.forEach((s, ci) => {
+    if (!s) return;
+    g.font = `${ri ? 400 : 700} ${fs}px ${FONT}`;
+    const rt = hasRtl(s);
+    g.direction = rt ? 'rtl' : 'ltr'; g.textAlign = t.align;
+    const x = t.align === 'center' ? xs[ci] + widths[ci] / 2 : t.align === 'right' ? xs[ci] + widths[ci] - pad : xs[ci] + pad;
+    g.fillText(s, x, ri * rh + rh / 2);
+  }));
+  return c;
+}
+
+/** Small white marks with a shadow, like the text box's: no words anywhere. */
+const tsvg = (body: string) => `<svg viewBox="0 0 28 28" class="tmark">${body}</svg>`;
+const T_ICONS = {
+  delRow: () => I.iconAddRow(false).replace('#2fbf6a', '#e2463f').replace('M24 32.5 V39.5 M20.5 36 H27.5', 'M20 36 H28'),
+  delCol: () => I.iconAddRow(true).replace('#2fbf6a', '#e2463f').replace('M24 32.5 V39.5 M20.5 36 H27.5', 'M20 36 H28'),
+  align: (a: 'right' | 'center' | 'left') => tsvg([7, 12, 17, 22].map((y, i) => { const w = [20, 14, 17][i % 3], x = a === 'right' ? 24 - w : a === 'center' ? 14 - w / 2 : 4; return `<rect x="${x}" y="${y - 1.2}" width="${w}" height="2.4" rx="1.2"/>`; }).join('')),
+  // how solid the cells are: a square filled to that level over a checker
+  solid: (v: number) => tsvg(`<rect x="5" y="5" width="18" height="18" rx="2" fill="none" stroke="#fff" stroke-width="1.6"/><rect x="6" y="${6 + 16 * (1 - v)}" width="16" height="${16 * v}" fill="#fff"/>`),
+  // the words smaller and larger: a T, small and large
+  size: (big: boolean) => tsvg(big ? '<path d="M5 6 H23 V10 H16.2 V24 H11.8 V10 H5 Z"/>' : '<path d="M9 11 H19 V13.6 H15.3 V22 H12.7 V13.6 H9 Z"/>'),
+};
+
+/** The table of the + menu: every setting by its picture before it is laid, and a table selected opens again. */
 export function insertTable(app: App) {
+  const f = app.float, own = f && f.layers.length === 1 && f.layers[0].table && f.layers[0].obj ? f.layers[0] : null;
+  const old = own?.table;
+  const spec: TableSpec = old ? { ...old, data: old.data.map((r) => [...r]) } : { data: [['', '', ''], ['', '', ''], ['', '', '']], align: 'right', color: { ...app.color }, alpha: 1, px: Math.round(24 / app.view.s) };
   const box = document.createElement('div'); box.className = 'tbl';
   const grid = document.createElement('table'); grid.dir = 'rtl';
-  let rows = 3, cols = 3;
-  const cell = () => { const td = document.createElement('td'); const i = document.createElement('input'); i.dir = 'auto'; td.append(i); return td; };
+  let focusR = 0, focusC = 0;
+  const read = () => { spec.data = [...grid.rows].map((tr) => [...tr.cells].map((td) => (td.firstChild as HTMLInputElement).value)); };
+  const paint = () => {
+    // the window shows the table as it will stand: its colour, how solid, the words' side and size
+    const c = rgbStr(spec.color), head = rgbStr(shade(spec.color, 0.82)), ink = rgbStr(shade(spec.color, -0.2));
+    grid.style.setProperty('--tl', c); grid.style.setProperty('--th', head); grid.style.setProperty('--ti', ink);
+    grid.style.setProperty('--ta', String(spec.alpha)); grid.style.setProperty('--tf', Math.max(11, Math.min(34, spec.px * app.view.s * 0.72)) + 'px');
+    grid.style.setProperty('--tal', spec.align);
+  };
   const build = () => {
-    while (grid.rows.length < rows) { const tr = grid.insertRow(); for (let c = 0; c < cols; c++) tr.append(cell()); }
-    for (const tr of [...grid.rows]) while (tr.cells.length < cols) tr.append(cell());
+    grid.replaceChildren();
+    spec.data.forEach((r, ri) => {
+      const tr = grid.insertRow();
+      r.forEach((v, ci) => {
+        const td = document.createElement('td'), i = document.createElement('input');
+        i.dir = 'auto'; i.value = v;
+        i.addEventListener('focus', () => { focusR = ri; focusC = ci; });
+        td.append(i); tr.append(td);
+      });
+    });
+    paint();
   };
   build();
+  const btn = (html: string, fn: () => void, cls = '') => { const b = document.createElement('button'); b.className = 'ib ' + cls; b.type = 'button'; b.innerHTML = html; b.addEventListener('click', fn); return b; };
   const tools = document.createElement('div'); tools.className = 'tools2';
-  const addR = document.createElement('button'); addR.className = 'ib'; addR.type = 'button'; addR.innerHTML = I.iconAddRow(false);
-  const addC = document.createElement('button'); addC.className = 'ib'; addC.type = 'button'; addC.innerHTML = I.iconAddRow(true);
-  addR.addEventListener('click', () => { rows = Math.min(30, rows + 1); build(); });
-  addC.addEventListener('click', () => { cols = Math.min(12, cols + 1); build(); });
-  tools.append(addR, addC);
+  const rowOf = () => spec.data[0].map(() => '');
+  tools.append(
+    btn(I.iconAddRow(false), () => { read(); if (spec.data.length < 30) spec.data.splice(focusR + 1, 0, rowOf()); build(); }),
+    btn(I.iconAddRow(true), () => { read(); if (spec.data[0].length < 12) spec.data.forEach((r) => r.splice(focusC + 1, 0, '')); build(); }),
+    btn(T_ICONS.delRow(), () => { read(); if (spec.data.length > 1) { spec.data.splice(focusR, 1); focusR = Math.min(focusR, spec.data.length - 1); } build(); }),
+    btn(T_ICONS.delCol(), () => { read(); if (spec.data[0].length > 1) { spec.data.forEach((r) => r.splice(focusC, 1)); focusC = Math.min(focusC, spec.data[0].length - 1); } build(); }),
+  );
+  const look = document.createElement('div'); look.className = 'tools2 tlook';
+  const aligns = (['right', 'center', 'left'] as const).map((a) => btn(T_ICONS.align(a), () => { spec.align = a; aligns.forEach((x, i) => x.classList.toggle('on', ['right', 'center', 'left'][i] === a)); paint(); }, 'al'));
+  aligns.forEach((x, i) => x.classList.toggle('on', ['right', 'center', 'left'][i] === spec.align));
+  const levels = [1, 0.7, 0.4, 0];
+  const solid = btn(T_ICONS.solid(spec.alpha), () => { spec.alpha = levels[(levels.indexOf(spec.alpha) + 1) % levels.length] ?? 1; solid.innerHTML = T_ICONS.solid(spec.alpha); paint(); }, 'al on');
+  const smaller = btn(T_ICONS.size(false), () => { spec.px = Math.max(6, Math.round(spec.px / 1.15)); paint(); }, 'al on');
+  const larger = btn(T_ICONS.size(true), () => { spec.px = Math.min(400, Math.round(spec.px * 1.15)); paint(); }, 'al on');
+  look.append(...aligns, solid, smaller, larger);
+  // the colours: the one in hand and the recent ones, from the palette
+  const sw = document.createElement('div'); sw.className = 'tswatch';
+  const hexes = [...new Set([rgbStr(app.color), ...app.recent.map((h) => h)])].slice(0, 8);
+  for (const h of hexes) {
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'sw'; d.style.background = h;
+    d.addEventListener('click', () => {
+      const tmp = makeCanvas(1, 1), tg = ctx2d(tmp); tg.fillStyle = h; tg.fillRect(0, 0, 1, 1);
+      const [r, g2, b] = tg.getImageData(0, 0, 1, 1).data; spec.color = { r, g: g2, b };
+      sw.querySelectorAll('.sw').forEach((x) => x.classList.toggle('sel', x === d)); paint();
+    });
+    sw.append(d);
+  }
   const scroller = document.createElement('div'); scroller.className = 'tscroll'; scroller.append(grid);
-  box.append(scroller, tools);
+  box.append(tools, look, sw, scroller);
   editor('table', box, async () => {
-    const data = [...grid.rows].map((tr) => [...tr.cells].map((td) => (td.firstChild as HTMLInputElement).value.trim()));
-    const fs = Math.round(24 / app.view.s);
-    const all = data.flat().join(' ');
-    await fontReady(fs, all);
-    const m = makeCanvas(4, 4), mg = ctx2d(m);
-    const pad = fs * 0.7, rh = fs * 2;
-    const widths = Array.from({ length: cols }, (_, c) => Math.max(fs * 3.2, ...data.map((r, ri) => { mg.font = `${ri ? 400 : 700} ${fs}px ${FONT}`; return mg.measureText(r[c] || '').width + pad * 2; })));
-    const W = widths.reduce((a, b) => a + b, 0), H = rh * rows, lw = Math.max(1, fs * 0.07);
-    const c = makeCanvas(Math.ceil(W + lw * 2), Math.ceil(H + lw * 2)), g = ctx2d(c);
-    g.translate(lw, lw);
-    const col: RGB = app.color;
-    const rtl = hasRtl(all) || !all.trim() || true; // Arabic first: columns run from the right, as typed
-    const xs: number[] = []; let acc = 0;
-    for (let i = 0; i < cols; i++) { xs.push(rtl ? W - acc - widths[i] : acc); acc += widths[i]; }
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = rgbStr(shade(col, 0.82)); g.fillRect(0, 0, W, rh);
-    g.strokeStyle = rgbStr(col); g.lineWidth = lw;
-    for (let r = 1; r < rows; r++) { g.beginPath(); g.moveTo(0, r * rh); g.lineTo(W, r * rh); g.stroke(); }
-    for (let i = 1; i < cols; i++) { const x = rtl ? W - widths.slice(0, i).reduce((a, b) => a + b, 0) : widths.slice(0, i).reduce((a, b) => a + b, 0); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-    g.lineWidth = lw * 1.6; g.strokeRect(0, 0, W, H);
-    g.textBaseline = 'middle'; g.fillStyle = rgbStr(shade(col, -0.2));
-    data.forEach((r, ri) => r.forEach((t, ci) => {
-      if (!t) return;
-      g.font = `${ri ? 400 : 700} ${fs}px ${FONT}`;
-      const rt = hasRtl(t);
-      g.direction = rt ? 'rtl' : 'ltr'; g.textAlign = rt ? 'right' : 'left';
-      g.fillText(t, rt ? xs[ci] + widths[ci] - pad : xs[ci] + pad, ri * rh + rh / 2);
-    }));
-    app_ = app; placeImage(app, c, c.width, c.height, 0.8, 'table');
+    read();
+    await fontReady(spec.px, spec.data.flat().join(' '));
+    const c = tableCanvas(spec);
+    if (own && own.obj && app.doc.indexOf(own) >= 0) {
+      // the table opened again: the same place and scale, its new cells and look
+      const o0 = own.obj, t0 = own.table, o1 = { src: c, m: o0.m }, t1 = { ...spec, data: spec.data.map((r) => [...r]) };
+      const set = (o: typeof o0, t: TableSpec | undefined) => { own.obj = o; own.table = t; renderObj(own); app.doc.emit('pixels'); app.requestRender(); };
+      app.commitFloat();
+      set(o1, t1);
+      app.history.push({ bytes: c.width * c.height * 4, undo: () => set(o0, t0), redo: () => set(o1, t1) });
+      return;
+    }
+    // a layer of its own, as a text has, so it stays a table that opens again
+    app_ = app;
+    const { x, y, k } = viewSpot(app);
+    const sc = Math.min(1, Math.min(app.vw * 0.8 * k, app.doc.w * 0.98) / c.width, Math.min(app.vh * 0.8 * k, app.doc.h * 0.98) / c.height);
+    const W = c.width * sc, H = c.height * sc, t1 = { ...spec, data: spec.data.map((r) => [...r]) };
+    const l = addLayer(app, (l) => { l.obj = makeObj(c, c.width, c.height, x - W / 2, y - H / 2, W, H); l.table = t1; renderObj(l); l.kind = 'table'; }, false);
+    if (l) app.startFloat(app.doc.indexOf(l));
   });
-  setTimeout(() => (grid.rows[0].cells[0].firstChild as HTMLInputElement).focus(), 30);
+  setTimeout(() => (grid.rows[0]?.cells[0]?.firstChild as HTMLInputElement | undefined)?.focus(), 30);
 }

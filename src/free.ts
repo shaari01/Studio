@@ -3,13 +3,13 @@
 // The layer's own pixels stay the paper's copy (thumbnails, saving, export): only what lies on the paper.
 import { Layer } from './doc';
 import { Rect, makeCanvas, ctx2d } from './util';
-import { drawMedia, mediaCorners } from './media';
+import { placeMedia, mediaCorners } from './media';
 import { paintText, textSize } from './text';
 
 /** The free piece of a layer, if its pixels still come from it (a brush or filter on them makes it a plain picture). */
 export function freeOf(l: Layer): 'media' | 'obj' | 'text' | null {
   if (l.media) return 'media';
-  if (l.obj) { if (l.drawnAt === l.version) return 'obj'; delete l.obj; return null; }
+  if (l.obj) { if (l.drawnAt === l.version) return 'obj'; delete l.obj; delete l.table; return null; }
   if (l.text && l.drawnAt === l.version) return 'text';
   return null;
 }
@@ -52,7 +52,7 @@ export function hitFree(l: Layer, x: number, y: number) {
 /** Draw a free piece with `base` (screen ← document). */
 export function drawFree(g: CanvasRenderingContext2D, l: Layer, base: DOMMatrix, now = performance.now()) {
   const k = freeOf(l);
-  if (k === 'media') { g.setTransform(base.multiply(l.media!.m)); drawMedia(g, l.media!, now); }
+  if (k === 'media') placeMedia(g, l.media!, base, now);
   else if (k === 'obj') { g.setTransform(base.multiply(l.obj!.m)); g.drawImage(l.obj!.src, 0, 0); }
   else if (k === 'text') paintText(g, l.text!, base);
   g.setTransform(base);

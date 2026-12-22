@@ -51,7 +51,8 @@ start();
 // Studio fills the whole screen, in the browser too: the browser asks for a touch first, so the first touch
 // (and the first one after leaving full screen) takes it
 if (STUDIO) {
-  const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || (navigator as any).standalone;
+  // (orders v8, ch. 5: on any device; an installed app the system opened only as a window asks too)
+  const installed = matchMedia('(display-mode: fullscreen)').matches;
   const de = document.documentElement as any;
   if (!installed && (de.requestFullscreen || de.webkitRequestFullscreen)) {
     addEventListener('pointerup', () => {

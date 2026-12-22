@@ -96,3 +96,27 @@ export function inQuad(q: P[], x: number, y: number) {
   }
   return true;
 }
+
+/** The projective map of the unit square onto q as a 3×3 matrix (rows), and its inverse: a point of q → (u, v). */
+function homMat(q: P[]) {
+  const [p0, p1, p2, p3] = q;
+  const sx = p0.x - p1.x + p2.x - p3.x, sy = p0.y - p1.y + p2.y - p3.y;
+  let a, b, c, d, e, f, g, h;
+  if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) {
+    a = p1.x - p0.x; b = p3.x - p0.x; c = p0.x; d = p1.y - p0.y; e = p3.y - p0.y; f = p0.y; g = 0; h = 0;
+  } else {
+    const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dy1 = p1.y - p2.y, dy2 = p3.y - p2.y;
+    const den = dx1 * dy2 - dx2 * dy1 || 1e-9;
+    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
+    a = p1.x - p0.x + g * p1.x; b = p3.x - p0.x + h * p3.x; c = p0.x;
+    d = p1.y - p0.y + g * p1.y; e = p3.y - p0.y + h * p3.y; f = p0.y;
+  }
+  return [a, b, c, d, e, f, g, h, 1];
+}
+export function unitOf(q: P[]) {
+  const [a, b, c, d, e, f, g, h, i] = homMat(q);
+  const A = e * i - f * h, B = c * h - b * i, C = b * f - c * e;
+  const D = f * g - d * i, E = a * i - c * g, F = c * d - a * f;
+  const G = d * h - e * g, Hh = b * g - a * h, I = a * e - b * d;
+  return (x: number, y: number): P => { const w = G * x + Hh * y + I; return { x: (A * x + B * y + C) / w, y: (D * x + E * y + F) / w }; };
+}

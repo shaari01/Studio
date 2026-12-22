@@ -1,7 +1,8 @@
 // Screen ⇄ document transform with pan, zoom and rotation, plus the compositor.
 import { Doc, Layer } from './doc';
 import { makeCanvas, ctx2d, Rect } from './util';
-import { drawQuad, P } from './warp';
+import { drawQuad, P, homography } from './warp';
+import { placeMedia, mediaCorners } from './media';
 import { drawFree, freeOf } from './free';
 
 export class View {
@@ -123,7 +124,14 @@ function drawAll(g: CanvasRenderingContext2D, doc: Doc, view: View, dpr: number,
     if (!l.visible) continue;
     g.globalAlpha = l.opacity;
     const fl = !!float && float.layers.includes(l), free = freeOf(l);
-    if (free && !(fl && !float!.m)) {
+    if (free === 'media' && fl && !float!.m) {
+      // a video, a moving picture or a sound being pulled into perspective: still live, on its new corners
+      const H = homography(float!.q), b = float!.box;
+      g.imageSmoothingEnabled = true;
+      placeMedia(g, l.media!, base, now, true, mediaCorners(l.media!).map((p) => H((p.x - b.x) / b.w, (p.y - b.y) / b.h)));
+      g.setTransform(base);
+      g.imageSmoothingEnabled = view.s < 2;
+    } else if (free && !(fl && !float!.m)) {
       // pictures, pages, text, video and sound are drawn from their own source: sharp at every zoom, live while
       // playing, and in sight beside the paper too, where one may keep them to draw from
       g.imageSmoothingEnabled = true;

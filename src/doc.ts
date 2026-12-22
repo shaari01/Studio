@@ -23,6 +23,8 @@ export class Layer {
    * can be moved beside the paper and stay in sight there (a reference to draw from), and come back unharmed.
    */
   obj?: { src: HTMLCanvasElement; m: DOMMatrix };
+  /** A table brought in from the + menu (Studio): its cells and settings, so it can be opened and changed again. */
+  table?: import('./inserts').TableSpec;
   /** The version at which `obj` or `text` last drew the layer: any later change to its pixels makes it a plain picture. */
   drawnAt?: number;
   /** What was brought onto it from the device or the + menu (image, table, audio, video, anim, pdf, note, text): its mark in the layers list. */

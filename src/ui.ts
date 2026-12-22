@@ -70,7 +70,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', STUDIO && Math.min(innerWidth, innerHeight) >= 600); this.root.style.setProperty('--k', String(K)); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', STUDIO && Math.min(innerWidth, innerHeight) >= 600); this.root.style.setProperty('--k', String(K)); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); this.root.style.setProperty('--vw', z(innerWidth) + 'px'); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -1289,8 +1289,9 @@ export class UI {
         this.renameFor = null; this.menuFor = null; this.addMenu.classList.remove('open');
         this.refreshLayers();
       }, () => this.showGuide()); // a long press: the guide video
-      // from the left: watch only (−) / free (/), merge the chosen layers (×), bring in a file (↓), a new layer (+)
-      head.append(this.holdBtn, this.mergeBtn, this.insertBtn, this.plusBtn); // a new (shining) layer nearest the hand, at the right
+      // orders v8, ch. 5, read from the right: a new (shining) layer nearest the hand, merge, hold (the red hand), and
+      // the insert last, at the left
+      head.append(this.insertBtn, this.holdBtn, this.mergeBtn, this.plusBtn);
     } else {
       onTap(this.plusBtn, () => this.addLayer());
       head.append(this.plusBtn);
@@ -1722,7 +1723,7 @@ export class UI {
     l.kind = src.kind; if (src.name) l.name = src.name;
     if (src.media) {
       const sm = src.media;
-      createMedia(sm.kind, sm.blob).then((m) => { m.m = sm.m.translate(24 / this.app.view.s / sm.m.a, 24 / this.app.view.s / sm.m.d); m.w = sm.w; m.h = sm.h; m.peaks = sm.peaks; m.color = sm.color; l.media = m; renderMedia(l); doc.emit('pixels'); });
+      createMedia(sm.kind, sm.blob).then((m) => { m.m = sm.m.translate(24 / this.app.view.s / sm.m.a, 24 / this.app.view.s / sm.m.d); m.w = sm.w; m.h = sm.h; m.peaks = sm.peaks; m.color = sm.color; if (sm.q) { const o = 24 / this.app.view.s; m.q = sm.q.map((p) => ({ x: p.x + o, y: p.y + o })); } l.media = m; renderMedia(l); doc.emit('pixels'); });
     }
     this.push({ bytes: 0, undo: () => { doc.layers.splice(doc.indexOf(l), 1); doc.active = i; doc.emit('layers'); }, redo: () => { doc.layers.splice(i + 1, 0, l); doc.active = i + 1; doc.emit('layers'); } });
     this.menuFor = null;

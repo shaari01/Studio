@@ -4,13 +4,13 @@ import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas, RO
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
-import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame, disposeMedia, speakersReady } from './media';
+import { renderMedia, playing, hitMedia, soundAlpha, scrubBox, animFrame, disposeMedia, speakersReady, mediaLocal, mediaCorners } from './media';
 import { renderText } from './text';
 import { freeOf, freeBox, offPaper, hitFree, renderObj } from './free';
 import { StrokeEngine, Tool, InPt } from './stroke';
 import { View, composite, FloatLayer } from './view';
 import { RGB, clamp, makeCanvas, ctx2d, Rect, isTouchDevice, hex, parseHex, rgbStr, defaultSize, uiScale } from './util';
-import { P, boxCorners, isAffine, affineOf, drawQuad, inQuad } from './warp';
+import { P, boxCorners, isAffine, affineOf, drawQuad, inQuad, homography } from './warp';
 import { modifiers, wasModifier, markModifier, heldIds } from './mods';
 import { ShapeKind, shapeBox, lineEnds, tracePath, isLine, linePoints, lineDash, shapePaths } from './shapes';
 import { saveDoc, prefs } from './storage';
@@ -476,7 +476,7 @@ export class App {
       const m = l.media;
       // a sound's waves while it plays; a video's time line while it can be seen, playing or not
       if (!m || m.kind === 'anim' || !l.visible || (m.kind === 'video' ? soundAlpha(m) < 0.15 : !playing(m))) continue;
-      const q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
+      const q = mediaLocal(m, p.x, p.y), r = scrubBox(m);
       const slack = r.h * 0.4;
       if (q.x >= r.x - slack && q.x <= r.x + r.w + slack && q.y >= r.y - slack && q.y <= r.y + r.h + slack) return { l, t: clamp((q.x - r.x) / r.w) };
     }
@@ -485,7 +485,7 @@ export class App {
   private scrubTo(x: number, y: number) {
     const l = this.waveFor, m = l?.media;
     if (!l || !m || !isFinite(m.el.duration)) return;
-    const p = this.view.toDoc(x, y), q = m.m.inverse().transformPoint(new DOMPoint(p.x, p.y)), r = scrubBox(m);
+    const p = this.view.toDoc(x, y), q = mediaLocal(m, p.x, p.y), r = scrubBox(m);
     m.el.currentTime = clamp((q.x - r.x) / r.w) * m.el.duration;
     m.woke = performance.now();
     // a stopped video shows the chosen moment once the browser has found it
@@ -757,11 +757,19 @@ export class App {
       }
       if (l.obj) delete l.obj; // pulled out of shape: from now on it is a picture
       if (l.media) {
-        if (!m) continue;
-        const med = l.media, m0 = med.m, m1 = m.multiply(m0);
-        const set = (x: DOMMatrix) => { med.m = x; renderMedia(l); doc.emit('pixels'); };
-        set(m1);
-        undo.push(() => set(m0)); redo.push(() => set(m1));
+        // moved, turned, scaled or slanted: its matrix; pulled into perspective (or already so): its four corners,
+        // carried through the frame's own map, so a sound, a video or a moving picture keeps playing in its new shape
+        const med = l.media, m0 = med.m, q0 = med.q;
+        let m1 = m0, q1 = q0;
+        if (m && !q0) m1 = m.multiply(m0);
+        else {
+          const H = homography(f.q), b = f.box;
+          const map = (p: P) => (m ? (({ x, y }) => ({ x, y }))(m.transformPoint(new DOMPoint(p.x, p.y))) : H((p.x - b.x) / b.w, (p.y - b.y) / b.h));
+          q1 = mediaCorners(med).map(map);
+        }
+        const set = (x: DOMMatrix, q?: P[]) => { med.m = x; med.q = q; renderMedia(l); doc.emit('pixels'); };
+        set(m1, q1);
+        undo.push(() => set(m0, q0)); redo.push(() => set(m1, q1));
         continue;
       }
       const before = snap(l);
@@ -1223,7 +1231,8 @@ export class App {
           if (k === 'c2') { this.flipText(l); break; }
           f.textMode = false; f.distort = true; break;
         }
-        if (tap && !f.layers.some((l) => l.media)) {
+        // orders v8, ch. 5: video, moving pictures and sound may be distorted like every other layer
+        if (tap) {
           const isText = f.layers.length === 1 && !!f.layers[0].text;
           if (isText && !f.distort) f.textMode = true; else f.distort = !f.distort;
         }

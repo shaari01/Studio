@@ -2,6 +2,8 @@
 // a video shows its current frame (a tap plays and stops it, its time line shows only at a touch); a sound shows a
 // speaker: full in the colour in hand with its waves before it while it plays, only its coloured rim when silent.
 import type { Layer } from './doc';
+import { drawQuad, inQuad, unitOf } from './warp';
+import { glWarp } from './glwarp';
 
 export type MediaKind = 'video' | 'audio' | 'anim';
 export interface Media {
@@ -11,6 +13,9 @@ export interface Media {
   url: string;
   /** local (w×h) → document */
   m: DOMMatrix;
+  /** Pulled into perspective (orders v8, ch. 5): the four corners of the box on the document, read clockwise from
+   *  the top left. While set, they place it (and `m` is only the nearest affine, for nothing but a fallback). */
+  q?: { x: number; y: number }[];
   w: number; h: number;
   peaks?: Float32Array;
   ready: boolean;
@@ -199,10 +204,39 @@ export function renderMedia(l: Layer) {
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, l.canvas.width, l.canvas.height);
-  g.setTransform(m.m);
-  drawMedia(g, m, performance.now(), false);
+  placeMedia(g, m, new DOMMatrix(), performance.now(), false);
   g.restore();
   l.touch();
+}
+
+/** A sheet of the media's own size for a picture in perspective, kept per media and drawn again each frame. */
+const sheets = new WeakMap<Media, HTMLCanvasElement>();
+/**
+ * Draw the media where it lies, `base` mapping the document to g's canvas: by its matrix (moved, turned, scaled or
+ * slanted: one transform per frame), or, pulled into perspective, laid on its four corners by the graphics card.
+ * `q` overrides its corners (while a frame is being dragged).
+ */
+export function placeMedia(g: CanvasRenderingContext2D, m: Media, base: DOMMatrix, now = performance.now(), live = true, q = m.q) {
+  if (!q) { g.setTransform(base.multiply(m.m)); drawMedia(g, m, now, live); return; }
+  const k = Math.min(1, 1280 / Math.max(m.w, m.h)), W = Math.max(1, Math.round(m.w * k)), H = Math.max(1, Math.round(m.h * k));
+  let sh = sheets.get(m);
+  if (!sh) { sh = document.createElement('canvas'); sheets.set(m, sh); }
+  if (sh.width !== W || sh.height !== H) { sh.width = W; sh.height = H; }
+  const sg = sh.getContext('2d')!;
+  sg.setTransform(1, 0, 0, 1, 0, 0); sg.clearRect(0, 0, W, H);
+  sg.setTransform(k, 0, 0, k, 0, 0);
+  drawMedia(sg, m, now, live);
+  const sq = q.map((p) => { const r = base.transformPoint(new DOMPoint(p.x, p.y)); return { x: r.x, y: r.y }; });
+  if (glWarp(g, sh, sq)) return;
+  // no graphics card to lean on: the mesh of small triangles
+  g.setTransform(base);
+  drawQuad(g, sh, { x: 0, y: 0, w: W, h: H }, q, 12);
+}
+/** A document point in the media's own units (through its perspective, if any). */
+export function mediaLocal(m: Media, x: number, y: number) {
+  if (m.q) { const u = unitOf(m.q)(x, y); return { x: u.x * m.w, y: u.y * m.h }; }
+  const p = m.m.inverse().transformPoint(new DOMPoint(x, y));
+  return { x: p.x, y: p.y };
 }
 
 // ---- the speaker (the artist's own drawing): full while it plays, only its rim when silent; coloured by the colour in hand
@@ -294,12 +328,14 @@ export function drawMedia(g: CanvasRenderingContext2D, m: Media, now = performan
 }
 
 /** Corners of the media box on the document. */
-export function mediaCorners(m: Media) {
-  return [[0, 0], [m.w, 0], [m.w, m.h], [0, m.h]].map(([x, y]) => m.m.transformPoint(new DOMPoint(x, y)));
+export function mediaCorners(m: Media): { x: number; y: number }[] {
+  if (m.q) return m.q.map((p) => ({ ...p }));
+  return [[0, 0], [m.w, 0], [m.w, m.h], [0, m.h]].map(([x, y]) => { const p = m.m.transformPoint(new DOMPoint(x, y)); return { x: p.x, y: p.y }; });
 }
 /** Is document point (x, y) on the media box? */
 export function hitMedia(m: Media, x: number, y: number) {
-  const p = m.m.inverse().transformPoint(new DOMPoint(x, y));
+  if (m.q) return inQuad(m.q, x, y);
+  const p = mediaLocal(m, x, y);
   return p.x >= 0 && p.y >= 0 && p.x <= m.w && p.y <= m.h;
 }
 

@@ -681,3 +681,24 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #toolgrid .pair .ib[style*="--back"] { position: absolute; top: 0; height: 100%; width: calc(var(--w) * var(--u));
   right: calc((100% - var(--span) * var(--u)) / 2 + var(--rx) * var(--u)); }
 .studio #toolgrid .pair .ib[style*="--back"] :is(img, canvas).pic { right: 0; width: 100%; }
+
+/* orders v8, ch. 5: the note and table windows are see-through, with no dark film behind them, and never wider or
+   taller than the screen */
+.studio .escrim { background: none; }
+.studio .editor { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 6px;
+  width: min(560px, calc(var(--vw, 100vw) - 16px)); max-height: calc(var(--vh, 100dvh) - var(--sat) - 24px); overflow: auto; }
+.studio .tscroll { max-height: calc(var(--vh, 100dvh) * .42); }
+/* the table as it will stand: its colour, how solid its cells are, the words' side and size */
+.studio .tbl table { background: none; }
+.studio .tbl td { border: 1px solid var(--tl, #b9c1cc); background: rgba(255,255,255, var(--ta, 1)); }
+.studio .tbl tr:first-child td { background: var(--th, #e6f1ff); }
+.studio .tbl tr:first-child td { background: color-mix(in srgb, var(--th, #e6f1ff) calc(var(--ta, 1) * 100%), transparent); }
+.studio .tbl input { color: var(--ti, #222); font-size: var(--tf, 17px); text-align: var(--tal, right); }
+.studio .tools2 { flex-wrap: wrap; gap: 6px; }
+.studio .tools2 .ib { --btn: 42px; --ico: 34px; }
+.studio .tools2 .ib .tmark { width: 26px; height: 26px; fill: #fff; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.7)) drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+.studio .tools2 .ib.al { opacity: .55; }
+.studio .tools2 .ib.al.on { opacity: 1; }
+.studio .tswatch { display: flex; gap: 6px; justify-content: center; }
+.studio .tswatch .sw { width: 24px; height: 24px; flex: none; border-radius: 6px; border: 0; padding: 0; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.studio .tswatch .sw.sel { box-shadow: 0 0 5px 1px rgba(255,200,90,.95), 0 0 12px 3px rgba(255,180,60,.6); transform: scale(1.12); }
