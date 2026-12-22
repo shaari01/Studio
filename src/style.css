@@ -706,3 +706,9 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #dock #drop :is(img, canvas).pic.bare { opacity: 0; }
 .studio #dock #drop.bare :is(img, canvas).pic.bare { opacity: 1; }
 .studio #dock #drop.bare :is(img, canvas).pic:not(.bare) { opacity: 0; }
+/* orders v8, ch. 7: the brush, knife, stamp or unit in hand glows warm behind it, with no box and no frame */
+.studio .blist canvas.sel, .studio .klist canvas.sel { background: none; box-shadow: none;
+  filter: drop-shadow(0 0 2px rgba(255,200,90,.95)) drop-shadow(0 0 7px rgba(255,180,60,.75)); }
+.studio .stamp.sel { background: none; }
+.studio .stamp.sel canvas { transform: scale(1.06); filter: drop-shadow(0 0 2px rgba(255,200,90,.95)) drop-shadow(0 0 7px rgba(255,180,60,.75)); }
+.studio .stamp canvas { transition: transform .12s ease; }

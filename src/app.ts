@@ -1,6 +1,6 @@
 // Application controller: state, rendering loop, canvas input and gestures.
 import { Doc, Layer, History, snap, replaceLayerPixels, Cmd } from './doc';
-import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas, ROLLERS } from './brushes';
+import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas, ROLLERS, loadUnits } from './brushes';
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
@@ -116,6 +116,7 @@ export class App {
     }
     if (!KNIVES[this.tools.knife.brush]) this.tools.knife.brush = 0;
     if (!ROLLERS[this.tools.roller.brush]) this.tools.roller.brush = 0;
+    if (STUDIO && this.tool === 'roller') loadUnits();
     // Studio: the pen starts fully smooth (the artist's choice). A pen still at the old default moves to it once.
     if (STUDIO && !prefs.load('penSmooth', false)) { if (this.tools.pen.smooth === 0.66) this.tools.pen.smooth = 1; prefs.save('penSmooth', true); prefs.save('tools', this.tools); }
     // paint is laid opaque now: earlier versions kept it slightly see-through
@@ -547,6 +548,8 @@ export class App {
   setTool(t: Tool) {
     this.commitFloat(); this.endResize();
     if (STUDIO) {
+      // the roller's units are fetched as soon as it is taken, so its first line is never empty
+      if (t === 'roller') loadUnits();
       this.tool = t; this.idle = false; this.freshTool = false; this.shape = t === 'ruler' ? this.lastShape : null;
       this.ui.refreshTools(); this.ui.refreshPads();
       return;
