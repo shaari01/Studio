@@ -1,6 +1,6 @@
 // Application controller: state, rendering loop, canvas input and gestures.
 import { Doc, Layer, History, snap, replaceLayerPixels, Cmd } from './doc';
-import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas } from './brushes';
+import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas, ROLLERS } from './brushes';
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
@@ -97,6 +97,8 @@ export class App {
       sponge: { brush: def(11, 0), size: 40, opacity: 1, smooth: 0.5 },
       marker: { brush: def(12, 2), size: 10, opacity: 1, smooth: 0.55 },
       ruler: { brush: 0, size: 6, opacity: 1, smooth: 0.5 },
+      // the roller (orders v8, ch. 4): the brush is the unit; smooth lays the units touching
+      roller: { brush: 0, size: 60, opacity: 1, smooth: 1 },
     };
     const saved = prefs.load<Partial<Record<Tool, Partial<ToolSet>>>>('tools', {});
     this.tools = {} as Record<Tool, ToolSet>;
@@ -109,6 +111,7 @@ export class App {
       if (!b || !toolHas(t, b.id)) this.tools[t].brush = defaults[t].brush;
     }
     if (!KNIVES[this.tools.knife.brush]) this.tools.knife.brush = 0;
+    if (!ROLLERS[this.tools.roller.brush]) this.tools.roller.brush = 0;
     // Studio: the pen starts fully smooth (the artist's choice). A pen still at the old default moves to it once.
     if (STUDIO && !prefs.load('penSmooth', false)) { if (this.tools.pen.smooth === 0.66) this.tools.pen.smooth = 1; prefs.save('penSmooth', true); prefs.save('tools', this.tools); }
     // paint is laid opaque now: earlier versions kept it slightly see-through
@@ -143,6 +146,7 @@ export class App {
   get set() { return this.tools[this.tool]; }
   get brush() {
     if (this.tool === 'knife') return KNIVES[this.set.brush] ?? KNIVES[0];
+    if (this.tool === 'roller') return ROLLERS[this.set.brush] ?? ROLLERS[0];
     if (this.tool === 'pen') return PEN_BRUSH; // the pen has no brushes: its width and nib are the settings
     if (this.tool === 'cutter' || this.tool === 'ruler') return PEN_BRUSH;
     return BRUSHES[this.set.brush];

@@ -4,7 +4,7 @@ import { RGB, makeCanvas, ctx2d } from './util';
 
 export const TINT_REF: Record<string, number> = {
   pen: 0.231, brush: 0.16, marker: 0.429, paint: 0.428, knife: 0.45, palette: 0.406,
-  airbrush: 0.595, sponge: 0.391, 'sponge-long': 0.436, pastel: 0.409,
+  airbrush: 0.595, sponge: 0.391, roller: 0.455, 'sponge-long': 0.436, pastel: 0.409,
   // the basic shapes and lines: grey, tinted in the colour in hand
   'sh-circle': 0.538, 'sh-dashed': 0.504, 'sh-dotted': 0.479, 'sh-hexagon': 0.535, 'sh-line': 0.525,
   'sh-square': 0.533, 'sh-star': 0.534, 'sh-triangle': 0.527, 'sh-wave': 0.449, 'sh-zigzag': 0.453,
@@ -132,7 +132,7 @@ const CUP = { cx: 132.8, cy: 118.7, rx: 54.8, ry: 9.3 };
 const STAND: Record<string, [number, number, number]> = {
   pen: [80, 168, 32], brush: [80, 172, 34], marker: [80, 168, 32], paint: [80, 172, 34], knife: [80, 168, 32],
   airbrush: [80, 164, 28], smudge: [80, 168, 32], cutter: [80, 164, 30], ruler: [80, 172, 34], pastel: [80, 168, 32],
-  charcoal: [80, 168, 32], eraser: [78, 112, 30], sponge: [8, 120, 40],
+  charcoal: [80, 168, 32], eraser: [78, 112, 30], sponge: [8, 120, 40], roller: [80, 132, 30],
 };
 const imgs = new Map<string, Promise<HTMLImageElement>>();
 const img = (u: string) => {

@@ -1,7 +1,7 @@
 // Text-free interface: tool column, colour drop, size/opacity pads and glass panels.
 import type { App } from './app';
 import { Layer, Cmd, hueFor } from './doc';
-import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps, toolBrushes, getTip } from './brushes';
+import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps, toolBrushes, getTip, UNITS, UNIT_PARTS, loadUnits, unitImg } from './brushes';
 import { previewStroke, Tool, Painter, PenWalker } from './stroke';
 import { STUDIO } from './config';
 import { createMedia, renderMedia } from './media';
@@ -135,7 +135,7 @@ export class UI {
   /** The tools column, top to bottom. Upright the sponge and the eraser share its last row; on a screen on its side
    *  they are as long as the rest, each on a row of its own (the artist's catalogue): both forms are built, the
    *  stylesheet shows one. */
-  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'ruler', 'cutter', 'sponge', 'eraser'];
+  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'roller', 'charcoal', 'smudge', 'ruler', 'cutter', 'sponge', 'eraser'];
   private longBtns: Partial<Record<Tool, HTMLButtonElement>> = {};
   /** Each painted tool, measured the artist's way: by its two ends, its tip and its back, not by what rises from its middle
    * (the airbrush's cup and trigger are ornament). [length ÷ height, the ends' height ÷ length, the ends' middle ÷ height].
@@ -146,6 +146,8 @@ export class UI {
     paint: [4.5, 0.1139, 0.494], knife: [4.8, 0.1639, 0.513], airbrush: [2.264, 0.1028, 0.651], charcoal: [5.294, 0.1611, 0.5],
     smudge: [5.714, 0.15, 0.5], cutter: [3.956, 0.2167, 0.527], ruler: [4.337, 0.2111, 0.506],
     'sponge-long': [3.13, 0.2667, 0.496], 'eraser-long': [3.103, 0.2139, 0.522],
+    // the roller is measured by its ends, the two silver caps: as tall as the nap
+    roller: [3.077, 0.3, 0.5],
   };
   /** Room a tool needs above its row beyond the even gap, in its lengths: the airbrush's cup would touch the knife. */
   private static readonly PRE: Record<string, number> = { airbrush: 0.095 };
@@ -278,7 +280,7 @@ export class UI {
     // each tool's row is as tall as its ends, with even gaps (an eighth of a tool's length) between them; on a short
     // screen every tool shrinks alike until all of them fit, the eraser included
     // (orders v8, ch. 3: the sponge and the eraser side by side in the last row, upright and on its side alike)
-    const keys = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'ruler', 'cutter'];
+    const keys = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'roller', 'charcoal', 'smudge', 'ruler', 'cutter'];
     const gapK = 0.125, extra = rowh + 6;
     const sum = keys.reduce((t, k) => t + UI.GEOM[k][1] + (UI.PRE[k] ?? 0), 0) + keys.length * gapK;
     const iw = Math.max(24, Math.min(colw * 0.92, (listh - extra - 6) / sum));
@@ -679,6 +681,8 @@ export class UI {
   private klist = el('div', 'blist klist');
   private penBox = el('div', 'penopts');
   private stampGrid = el('div', 'stampgrid');
+  /** The roller's units (orders v8, ch. 4): floral, rosettes, tiles, three to a row like the stamps. */
+  private unitGrid = el('div', 'stampgrid unitgrid');
   private stabEl!: HTMLElement;
   private buildBrushes() {
     const b = this.brushes; b.id = 'brushes';
@@ -712,7 +716,7 @@ export class UI {
       this.bbody.append(groups, this.blist);
     }
     this.stabEl = stab;
-    b.append(stab, this.penBox, this.bbody, this.klist, this.shapeGrid, this.stampGrid);
+    b.append(stab, this.penBox, this.bbody, this.klist, this.shapeGrid, this.stampGrid, this.unitGrid);
     b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.append(b);
   }
@@ -725,6 +729,8 @@ export class UI {
     const lists = STUDIO ? !stamps && toolBrushes(t).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
     this.stampGrid.style.display = stamps ? '' : 'none';
+    this.unitGrid.style.display = t === 'roller' ? '' : 'none';
+    if (t === 'roller') this.showUnits();
     // the stamps stand beside the column like every other list, three to a row
     if (stamps) this.showStamps();
     this.klist.style.display = t === 'knife' ? '' : 'none';
@@ -773,6 +779,38 @@ export class UI {
       }
     }
     for (const c of g.children) (c as HTMLElement).classList.toggle('sel', +(c as HTMLElement).dataset.id! === sel);
+  }
+  private unitInk = '';
+  private showUnits() {
+    const g = this.unitGrid, sel = this.app.set.brush, ink = rgbStr(this.app.color);
+    if (!g.childElementCount) {
+      loadUnits();
+      UNIT_PARTS.forEach(([a, z], part) => {
+        // a fine line between the floral units, the rosettes and the tiles (no words)
+        if (part) g.append(el('div', 'upart'));
+        for (let i = a; i < z; i++) {
+          const cell = el('div', 'stamp'), cv = makeCanvas(96, 96);
+          cell.append(cv); cell.dataset.id = String(i);
+          onTap(cell, () => this.pickBrush(i));
+          g.append(cell);
+        }
+      });
+    }
+    if (ink !== this.unitInk) {
+      let missing = false;
+      for (const cell of g.querySelectorAll<HTMLElement>('.stamp')) {
+        const cv = cell.firstChild as HTMLCanvasElement, c2 = ctx2d(cv), im = unitImg(UNITS[+cell.dataset.id!]);
+        c2.globalCompositeOperation = 'source-over'; c2.clearRect(0, 0, 96, 96);
+        if (!im) { missing = true; continue; }
+        const k = 84 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+        c2.drawImage(im, (96 - w) / 2, (96 - h) / 2, w, h);
+        c2.globalCompositeOperation = 'source-in'; c2.fillStyle = ink; c2.fillRect(0, 0, 96, 96);
+      }
+      // the pictures still on their way: try again shortly
+      if (missing) setTimeout(() => { if (this.unitGrid.style.display !== 'none') { this.unitInk = ''; this.showUnits(); } }, 300);
+      else this.unitInk = ink;
+    }
+    for (const c of g.querySelectorAll<HTMLElement>('.stamp')) c.classList.toggle('sel', +c.dataset.id! === sel);
   }
   /** Studio: a chosen mark leaves its list open beside the paper; a touch on the paper puts it away. */
   private picked() { /* the list stays until the paper is touched */ }
@@ -1040,11 +1078,12 @@ export class UI {
     s.brush = id;
     const m = s.mem?.[id];
     if (m) { s.size = m[0]; s.opacity = m[1]; }
-    else if (this.app.tool !== 'smudge' && this.app.tool !== 'eraser') { s.size = BRUSHES[id].size; s.opacity = this.app.tool === 'paint' ? 1 : BRUSHES[id].opacity; }
+    else if (this.app.tool !== 'smudge' && this.app.tool !== 'eraser' && this.app.tool !== 'roller') { s.size = BRUSHES[id].size; s.opacity = this.app.tool === 'paint' ? 1 : BRUSHES[id].opacity; }
     this.app.savePrefs();
     this.refreshPads();
     for (const [bid, c] of this.previews) c.classList.toggle('sel', bid === id);
     for (const c of this.stampGrid.children) (c as HTMLElement).classList.toggle('sel', +(c as HTMLElement).dataset.id! === id);
+    if (this.app.tool === 'roller') for (const c of this.unitGrid.querySelectorAll<HTMLElement>('.stamp')) c.classList.toggle('sel', +c.dataset.id! === id);
     if (this.app.tool === 'pen') this.penBox.querySelectorAll('.presets .ib').forEach((b) => b.classList.remove('on'));
     this.picked();
   }

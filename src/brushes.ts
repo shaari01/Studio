@@ -774,6 +774,28 @@ KNIVES.forEach((b, i) => (b.id = i));
 /** Height of the paint ridge the knife leaves, in document px. */
 export const knifeRelief = (size: number) => clamp(size * 0.09, 1.6, 9);
 
+// ---------------------------------------------------------------- the roller's units (Studio, orders v8 ch. 4)
+/** The artist's fifty ornament units, black on transparent, as given (public-studio/units): floral, rosettes, tiles. */
+const nn = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}-${String(i + 1).padStart(2, '0')}`);
+export const UNITS = [...nn('floral', 9), ...nn('rosette', 9), ...nn('tile-a', 16), ...nn('tile-b', 16)];
+/** The three parts of the roller's list, in order: floral, rosettes, tiles (first and last+1 index). */
+export const UNIT_PARTS: [number, number][] = [[0, 9], [9, 18], [18, 50]];
+const unitImgs = new Map<string, HTMLImageElement>();
+export function loadUnits() {
+  for (const n of UNITS) {
+    if (unitImgs.has(n)) continue;
+    const im = new Image(); im.src = `units/${n}.png`; unitImgs.set(n, im);
+    im.onerror = () => unitImgs.delete(n);
+  }
+}
+/** The unit's picture once it has loaded (null before). */
+export function unitImg(name: string): HTMLImageElement | null {
+  const im = unitImgs.get(name);
+  return im && im.complete && im.naturalWidth ? im : null;
+}
+/** One roller "brush" per unit: the index is the unit. */
+export const ROLLERS: Brush[] = UNITS.map((name, i) => ({ ...D, spacing: 1, pSize: 0, pOpacity: 0, taperStart: 0, taperEnd: 0, tip: { shape: 'unit', name, seed: 1 }, id: i, group: -1 }));
+
 // ---------------------------------------------------------------- calligraphy pen (Studio)
 export interface PenOpts { preset: number; angle: number; tilt: number }
 export const PEN_PRESETS: PenOpts[] = [

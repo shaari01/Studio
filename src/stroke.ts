@@ -1,12 +1,12 @@
 // Stroke engine: path conditioning (smooth.ts) → spaced dabs / pen nib / knife → stroke buffer.
-import { Brush, getTip, getGrain, softTip, knifeRelief, PenOpts } from './brushes';
+import { Brush, getTip, getGrain, softTip, knifeRelief, PenOpts, unitImg } from './brushes';
 import { LivePath, fitStroke, smoothAmount, SPt } from './smooth';
 import { RibbonWalker, ribbonTex, ribbonPreview } from './ribbon';
 import { Doc, Layer, History, pixelCmd } from './doc';
 import type { Shield } from './shield';
 import { RGB, rgbStr, clamp, lerp, makeCanvas, ctx2d, Rect, emptyRect, rectUnionPt, clipRect, rectUnion, rgbToHsv, hsvToRgb, rng } from './util';
 
-export type Tool = 'pen' | 'brush' | 'paint' | 'knife' | 'airbrush' | 'sponge' | 'pastel' | 'charcoal' | 'marker' | 'smudge' | 'eraser' | 'cutter' | 'ruler';
+export type Tool = 'pen' | 'brush' | 'paint' | 'knife' | 'airbrush' | 'sponge' | 'pastel' | 'charcoal' | 'marker' | 'smudge' | 'eraser' | 'cutter' | 'ruler' | 'roller';
 
 export interface InPt { x: number; y: number; p: number; tilt: number; az: number; t: number }
 type Pt = SPt;
@@ -272,6 +272,84 @@ export class DabWalker {
 interface Walker { feed(p: Pt): void; finish(): void }
 
 /**
+ * The roller (orders v8, ch. 4): the unit, a mask in the colour in hand, laid again and again along the finger, each
+ * one whole and turned with the line where it lies. Smooth: the units touch; rough: gaps between them. A tap lays one.
+ */
+const unitInk = new Map<string, HTMLCanvasElement>();
+function inkedUnit(name: string, color: RGB): HTMLCanvasElement | null {
+  const key = name + rgbStr(color), hit = unitInk.get(key);
+  if (hit) return hit;
+  const im = unitImg(name);
+  if (!im) return null;
+  // measured by its drawing, not by the empty margin of its picture, so smooth units really touch
+  const W = im.naturalWidth, H = im.naturalHeight, t = makeCanvas(W, H), tg = ctx2d(t, { willReadFrequently: true });
+  tg.drawImage(im, 0, 0);
+  const d = tg.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = y0 = 0; x1 = W - 1; y1 = H - 1; }
+  const c = makeCanvas(x1 - x0 + 1, y1 - y0 + 1), g = ctx2d(c);
+  g.drawImage(t, -x0, -y0);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = rgbStr(color); g.fillRect(0, 0, c.width, c.height);
+  if (unitInk.size > 60) unitInk.clear();
+  unitInk.set(key, c);
+  return c;
+}
+export class RollerWalker implements Walker {
+  private unit: HTMLCanvasElement | null;
+  private w: number; private h: number; private step: number;
+  private start: Pt | null = null;
+  private last: Pt | null = null;
+  private run = 0;        // path length since the last unit
+  private laid = 0;
+  constructor(private g: CanvasRenderingContext2D, private painter: Painter, name: string, color: RGB, size: number, smooth: number) {
+    this.unit = inkedUnit(name, color);
+    const iw = this.unit?.width ?? 1, ih = this.unit?.height ?? 1, k = size / Math.max(iw, ih);
+    this.w = iw * k; this.h = ih * k;
+    // touching at the smooth end, a gap of a whole unit at the rough end
+    this.step = this.w * (1 + (1 - clamp(smooth)) * 1.0);
+  }
+  private lay(x: number, y: number, ang: number) {
+    if (!this.unit) return;
+    const g = this.g;
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.drawImage(this.unit, -this.w / 2, -this.h / 2, this.w, this.h);
+    g.restore();
+    rectUnionPt(this.painter.dirty, x, y, Math.hypot(this.w, this.h) / 2 + 2);
+    this.laid++;
+  }
+  feed(p: Pt) {
+    if (!this.start) { this.start = this.last = p; return; }
+    const a = this.last!, dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+    if (d < 1e-6) return;
+    const ang = Math.atan2(dy, dx);
+    // the first unit waits until the line has a direction, then stands at its start
+    if (!this.laid) {
+      if (Math.hypot(p.x - this.start.x, p.y - this.start.y) < Math.min(6, this.w * 0.25)) { return; }
+      const s = this.start;
+      this.lay(s.x, s.y, Math.atan2(p.y - s.y, p.x - s.x));
+      this.run = Math.hypot(p.x - s.x, p.y - s.y);
+      this.last = p;
+      return;
+    }
+    let t0 = 0;
+    this.run += d;
+    while (this.run >= this.step) {
+      // the point on this segment exactly one step from the last unit
+      const back = this.run - this.step, t = 1 - back / d;
+      if (t < t0) break;
+      this.lay(a.x + dx * t, a.y + dy * t, ang);
+      this.run -= this.step; t0 = t;
+    }
+    this.last = p;
+  }
+  finish() {
+    // a tap (or a line too short to turn) lays one unit, upright
+    if (!this.laid && this.start) this.lay(this.start.x, this.start.y, 0);
+  }
+}
+
+/**
  * A reed / steel nib: a line with length and almost no width, held at a fixed angle. Each step sweeps the
  * nib from the previous point to the next and fills the hull, so the width follows the direction of travel
  * and the ends stay sharp. The round preset is a plain round nib.
@@ -430,6 +508,8 @@ export class StrokeEngine {
     this.painter = new Painter({ brush: b, color: this.color, size: st.size, flow, soft: tool === 'paint' }, target, this.sampler);
     if (this.ribbon) {
       this.walker = new RibbonWalker(this.bufCtx, ribbonTex(brush.ribbon!, this.color)!, st.size, this.final, this.painter);
+    } else if (tool === 'roller') {
+      this.walker = new RollerWalker(this.bufCtx, this.painter, String(brush.tip.name), this.color, st.size, st.smooth);
     } else if (tool === 'cutter') {
       const self = this;
       this.walker = { feed(p) { self.cutPts.push(p); }, finish() {} };
