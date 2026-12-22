@@ -13,6 +13,8 @@
   --edge: rgba(255, 255, 255, 0.1);
 }
 @media (pointer: fine) { :root { --btn: 40px; --ico: 31px; } }
+/* Studio: one measure on every device, a mouse or a finger (the law, ch. 1, rule 3) */
+:root.studio { --btn: 46px; --ico: 36px; }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -423,9 +425,6 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 .studio #colors .swrow { margin-top: 8px; }
 .studio #addmenu { padding: 0; }
 .studio #addmenu .subpick { border-top: 0; }
-/* a tablet: the + menu's pictures a little smaller, beside the list */
-.tab #addmenu .ib { --btn: 48px; --ico: 38px; }
-.tab #addmenu .subpick { gap: 12px; }
 
 /* ------------------------------------------------ the tools as painted: clear and bright, no dark shade around them */
 #toolgrid { padding: 0 8px; }

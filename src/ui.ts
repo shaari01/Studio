@@ -70,7 +70,7 @@ export class UI {
   constructor(private app: App) {
     this.hsv = rgbToHsv(app.color);
     this.base = { ...app.color };
-    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.classList.toggle('tab', STUDIO && Math.min(innerWidth, innerHeight) >= 600); this.root.style.setProperty('--k', String(K)); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); this.root.style.setProperty('--vw', z(innerWidth) + 'px'); };
+    const zoom = () => { K = uiScale.k = uiFactor(); this.root.style.zoom = K === 1 ? '' : String(K); this.root.style.setProperty('--k', String(K)); this.root.classList.toggle('wide', innerWidth > innerHeight); this.root.style.setProperty('--vh', z(innerHeight) + 'px'); this.root.style.setProperty('--vw', z(innerWidth) + 'px'); };
     zoom();
     addEventListener('resize', () => { const k = K; zoom(); if (k !== K) { this.previews.clear(); this.kprev.clear(); this.closePanels(); } });
     this.buildTools();
@@ -1251,7 +1251,10 @@ export class UI {
     this.recentRow.replaceChildren();
     let lit = pick >= 0;
     // Studio: two rows of eight squares under the wheel, as wide as it
-    for (const h of STUDIO ? this.app.recent.slice(0, 8) : this.app.recent) {
+    // (the law, ch. 1, rule 7): always eight; until eight colours have been used, a painter's basic colours fill the rest
+    const BASIC = ['#000000', '#ffffff', '#d62828', '#f7c600', '#1d4ed8', '#2a9d4b', '#f77f00', '#7b3f00'];
+    const recents = STUDIO ? [...this.app.recent, ...BASIC.filter((b) => !this.app.recent.includes(b))].slice(0, 8) : this.app.recent;
+    for (const h of recents) {
       const on = !lit && h === cur; if (on) lit = true;
       const s = el('div', 'sw' + (on ? ' sel' : ''));
       s.style.background = h;
