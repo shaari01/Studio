@@ -398,6 +398,8 @@ export class StrokeEngine {
 
   begin(layer: Layer, tool: Tool, brush: Brush, st: StrokeSettings, color: RGB, viewScale: number, isPen: boolean, shield: Shield | null = null) {
     this.active = true;
+    // Studio's two new knives (orders v8): the scraping one rubs the paint out, the pushing one drags what is there
+    if (tool === 'knife' && brush.knifeMode) tool = brush.knifeMode === 'push' ? 'smudge' : 'eraser';
     this.shield = tool === 'cutter' ? null : shield;
     this.layer = layer; this.tool = tool; this.brush = brush; this.st = st; this.color = color; this.opacity = st.opacity;
     this.isPen = isPen; this.viewScale = viewScale;
@@ -581,6 +583,14 @@ export class StrokeEngine {
       st.setTransform(1, 0, 0, 1, 0, 0);
       layer.ctx.globalAlpha = clamp(strength * (0.35 + 0.65 * alpha));
       layer.ctx.drawImage(self.smTmp!, ox, oy);
+      // a tissue lifts a little colour off as it goes (only the brushes that say so)
+      if (brush.lift) {
+        const c = layer.ctx; c.save();
+        c.globalCompositeOperation = 'destination-out'; c.globalAlpha = clamp(brush.lift * (0.35 + 0.65 * alpha));
+        c.setTransform(Math.cos(ang) * sc, Math.sin(ang) * sc, -Math.sin(ang) * sc * brush.roundness, Math.cos(ang) * sc * brush.roundness, x, y);
+        c.drawImage(tip, -res / 2, -res / 2);
+        c.restore();
+      }
       layer.ctx.globalAlpha = 1;
       // decay + pick up what is under the brush now
       const pick = 0.18 + (1 - strength) * 0.5;

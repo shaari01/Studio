@@ -41,6 +41,8 @@ export interface Brush {
   wet: number;           // colour pick-up from canvas (paint mixing)
   speedThin: number;     // thin line with speed when there is no pen pressure
   ribbon?: number;       // knife mark painted from a real stroke (ribbon.ts)
+  lift?: number;         // the blender also lifts colour off (a tissue), 0..1
+  knifeMode?: 'scrape' | 'push'; // a knife that takes paint away, or pushes what is there without adding any
 }
 
 // ---------------------------------------------------------------- tip shapes
@@ -683,6 +685,42 @@ add(12, { shape: 'square', w: 0.9 }, { ...MK, size: 14, angleMode: 'fixed', angl
 add(12, { shape: 'round', hard: 0.7 }, { ...MK, size: 24, opacity: 0.6, blend: 'multiply', grain: G('fine', 0.25, 0.5, 0.2) });
 add(12, { shape: 'round', hard: 0.9 }, { ...MK, size: 7, spacing: 1.8 });
 for (const name of STAMPS2) add(11, { shape: 'img', name }, { ...STAMP, size: 40 });
+
+// 13 · Studio's additions (orders v8, ch. 3), appended so every brush above keeps its number. Sketch never lists
+// group 13 (its families are 0 to 9).
+// (their seeds are their own, so the knives defined below keep the seeds they always had)
+const ADD = (tip: TipSpec, o: Partial<Brush>) => { const k = seedCounter; add(13, { seed: 5000 + BRUSHES.length, ...tip }, o); seedCounter = k; return BRUSHES.length - 1; };
+/** The brushes added by the orders, by name; their numbers follow the last stamp. */
+export const NEW = {
+  // the pencil: hatching, parallel lines at one fixed slant
+  hatch: ADD({ shape: 'hatch', f: 5 }, { ...PENCIL, size: 22, opacity: 0.9, spacing: 0.08, angleMode: 'fixed', angle: 45, tiltSize: 0, tiltOpacity: 0, grain: G('paper', 0.35, 0.7, 0.5) }),
+  // the pastel: coarse chalk (large gaps), wax chalk (very fine ones)
+  chalkCoarse: ADD({ shape: 'pastel' }, { ...PAS, size: 28, opacity: 0.95, grain: G('rough', 0.85, 2.4, 0.35) }),
+  chalkWax: ADD({ shape: 'pastel' }, { ...PAS, size: 18, opacity: 1, flow: 0.95, grain: G('fine', 0.32, 0.45, 0.6), wet: 0.08 }),
+  // the paint brush: a filbert (almond) of hair, and wet on wet
+  almond: ADD({ shape: 'bristle', n: 64, dot: 0.06 }, { ...OIL, size: 32, roundness: 0.8, angle: 90, spacing: 0.02, taperStart: 0.8, taperEnd: 1.1, wet: 0.12 }),
+  wetOnWet: ADD({ shape: 'water', inner: 0.3 }, { ...WC, size: 56, flow: 0.2, wet: 0.6, scatter: 0.12, sizeJitter: 0.2 }),
+  // the airbrush: a toothbrush flicked with the thumb, fine drops thrown one way
+  toothbrush: ADD({ shape: 'spray', n: 280, dot: 0.016 }, { ...AIR, size: 70, flow: 1, spacing: 0.3, roundness: 0.45, angleMode: 'dir', angle: 0, scatter: 0.15 }),
+  // the charcoal: vine (light), and charcoal dust
+  vine: ADD({ shape: 'grainy', dens: 0.4, hard: 0.4 }, { ...PENCIL, size: 14, opacity: 0.55, spacing: 0.1, grain: G('charcoal', 0.6, 1.1), angleMode: 'rand' }),
+  dust: ADD({ shape: 'cloud' }, { ...PENCIL, size: 60, opacity: 0.5, flow: 0.18, spacing: 0.12, pSize: 0.2, scatter: 0.25, sizeJitter: 0.3, grain: G('charcoal', 0.55, 1.6), angleMode: 'rand', taperStart: 0, taperEnd: 0 }),
+  // the blender: a finger (soft edges, a dark middle), a tissue (lifts colour, lighter), water (spreads, leaves blooms);
+  // each smooth and coarse
+  fingerSoft: ADD({ shape: 'round', hard: 0.15 }, { size: 40, flow: 1, spacing: 0.06 }),
+  fingerCoarse: ADD({ shape: 'grainy', dens: 0.7, hard: 0.3 }, { size: 40, flow: 1, spacing: 0.06, grain: G('paper', 0.5, 1) }),
+  tissueSoft: ADD({ shape: 'round', hard: 0 }, { size: 60, flow: 1, spacing: 0.06, lift: 0.1 }),
+  tissueCoarse: ADD({ shape: 'sponge', cells: 8 }, { size: 60, flow: 1, spacing: 0.06, lift: 0.14, angleMode: 'rand' }),
+  waterSoft: ADD({ shape: 'water' }, { size: 56, flow: 1, spacing: 0.06, angleMode: 'rand', sizeJitter: 0.15 }),
+  waterCoarse: ADD({ shape: 'water', inner: 0.2, rim: 1 }, { size: 56, flow: 1, spacing: 0.06, angleMode: 'rand', sizeJitter: 0.35, lift: 0.04 }),
+  // the eraser: hard, soft, chisel, square, grainy, watery
+  eHard: ADD({ shape: 'round', hard: 1 }, { size: 30, spacing: 0.05, pSize: 0, pOpacity: 0, taperStart: 0, taperEnd: 0 }),
+  eSoft: ADD({ shape: 'round', hard: 0 }, { size: 60, flow: 0.5, spacing: 0.06, pSize: 0, pOpacity: 0.4, taperStart: 0, taperEnd: 0 }),
+  eChisel: ADD({ shape: 'chisel', thick: 0.3 }, { size: 36, spacing: 0.04, angleMode: 'fixed', angle: 45, pSize: 0, pOpacity: 0, taperStart: 0, taperEnd: 0 }),
+  eSquare: ADD({ shape: 'square', w: 0.92 }, { size: 30, spacing: 0.05, angleMode: 'fixed', angle: 0, pSize: 0, pOpacity: 0, taperStart: 0, taperEnd: 0 }),
+  eGrainy: ADD({ shape: 'grainy', dens: 0.6, hard: 0.5 }, { size: 40, spacing: 0.08, angleMode: 'rand', grain: G('rough', 0.6, 1.4, 0.3), pSize: 0, taperStart: 0, taperEnd: 0 }),
+  eWatery: ADD({ shape: 'water', inner: 0.3 }, { size: 50, flow: 0.35, spacing: 0.06, angleMode: 'rand', pSize: 0, pOpacity: 0.5, taperStart: 0, taperEnd: 0 }),
+};
 export const GROUP_COUNT = 10;
 /** The family a brush belongs to in the app in use: Studio's own split, or Sketch's original groups. */
 export const fam = (b: Brush) => (STUDIO ? b.sg ?? b.group : b.group);
@@ -690,6 +728,27 @@ export const brushesIn = (g: number) => BRUSHES.filter((b) => fam(b) === g);
 /** Each tool keeps the brush families that belong to it (all of them for the eraser and the stump). */
 // Each tool keeps its own families. The pen has no brushes: its width and nib are set by the knobs and presets.
 // The geometric lines and shapes live under the ruler, so the technical group (8) stays with the eraser and stump only.
+/** Studio (orders v8, ch. 3): each tool lists its own brushes by number, no brush in two tools. Nothing is deleted:
+ *  a brush taken out of a list keeps its definition above. */
+const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const STAMP_IDS = () => BRUSHES.filter((b) => b.group === 11).map((b) => b.id);
+export const TOOL_BRUSHES: Record<string, number[]> = {
+  pen: [],
+  brush: [0, 1, 2, 3, 4, 5, 12, 13, NEW.hatch],
+  marker: span(175, 182),
+  pastel: [58, 59, 60, 61, 63, 65, 66, NEW.chalkCoarse, NEW.chalkWax],
+  paint: [33, 34, 35, 36, 37, 38, 40, 41, 42, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, NEW.almond, NEW.wetOnWet],
+  airbrush: [...span(68, 79), NEW.toothbrush],
+  charcoal: [7, 8, 9, 16, 10, 11, NEW.vine, NEW.dust],
+  smudge: [NEW.fingerSoft, NEW.fingerCoarse, NEW.tissueSoft, NEW.tissueCoarse, NEW.waterSoft, NEW.waterCoarse],
+  eraser: [NEW.eHard, NEW.eSoft, NEW.eChisel, NEW.eSquare, NEW.eGrainy, NEW.eWatery],
+  // the stamps, then the textures, grasses, leaves, flowers, pines, birds and stars of family 6
+  sponge: [...STAMP_IDS(), ...span(80, 97), 106, 107, ...span(134, 139)],
+  ruler: [], cutter: [],
+};
+/** The brushes a tool lists: Studio's own lists, or Sketch's families. */
+export const toolBrushes = (t: string): Brush[] => (STUDIO ? (TOOL_BRUSHES[t] ?? []).map((i) => BRUSHES[i]) : BRUSHES.filter((b) => (TOOL_GROUPS[t] ?? []).includes(b.group)));
+export const toolHas = (t: string, id: number) => (STUDIO ? (TOOL_BRUSHES[t] ?? []).includes(id) : true);
 export const TOOL_GROUPS: Record<string, number[]> = {
   brush: [0], pastel: [4], charcoal: [10], pen: [], paint: [2, 3, 7], airbrush: [5, 9], sponge: [11], marker: [12],
   smudge: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], eraser: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -707,6 +766,10 @@ export const KNIVES: Brush[] = [
 ];
 // the twenty marks of real knife strokes, laid along the path
 for (let i = 0; i < 20; i++) KNIVES.push(knifeBrush({ shape: 'blade', th: 0.3, streak: 0.3 }, { size: 70, ribbon: i, wet: 0 }));
+// orders v8, ch. 3: a scraping knife (takes the paint and its body away) and a pushing knife (moves the paint that is
+// there, adding none)
+KNIVES.push(knifeBrush({ shape: 'blade', th: 0.3, streak: 0.4 }, { size: 40, flow: 1, knifeMode: 'scrape', wet: 0 }));
+KNIVES.push(knifeBrush({ shape: 'blade', th: 0.36, streak: 0.2 }, { size: 40, flow: 1, knifeMode: 'push', wet: 0 }));
 KNIVES.forEach((b, i) => (b.id = i));
 /** Height of the paint ridge the knife leaves, in document px. */
 export const knifeRelief = (size: number) => clamp(size * 0.09, 1.6, 9);

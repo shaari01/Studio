@@ -1,6 +1,6 @@
 // Application controller: state, rendering loop, canvas input and gestures.
 import { Doc, Layer, History, snap, replaceLayerPixels, Cmd } from './doc';
-import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, TOOL_GROUPS, fam } from './brushes';
+import { BRUSHES, KNIVES, PEN_BRUSH, PEN_PRESETS, PenOpts, NEW, fam, toolHas } from './brushes';
 const CHARCOAL: RGB = { r: 18, g: 18, b: 20 };
 import { STUDIO } from './config';
 import { cutLayer } from './cutter';
@@ -89,8 +89,9 @@ export class App {
       charcoal: { brush: def(10, 0), size: 18, opacity: 1, smooth: 0.5 },
       paint: { brush: def(2, 0), size: 44, opacity: 1, smooth: 0.6 },
       knife: { brush: 0, size: 36, opacity: 1, smooth: 0.58 },
-      smudge: { brush: def(5, 0), size: 50, opacity: 0.75, smooth: 0.55 },
-      eraser: { brush: def(5, 2), size: 40, opacity: 1, smooth: 0.5 },
+      // Studio: the blender and the eraser have their own brushes now (orders v8, ch. 3)
+      smudge: { brush: STUDIO ? NEW.fingerSoft : def(5, 0), size: 50, opacity: 0.75, smooth: 0.55 },
+      eraser: { brush: STUDIO ? NEW.eHard : def(5, 2), size: 40, opacity: 1, smooth: 0.5 },
       cutter: { brush: 0, size: 2, opacity: 1, smooth: 0.6 },
       airbrush: { brush: def(5, 0), size: 60, opacity: 1, smooth: 0.55 },
       sponge: { brush: def(11, 0), size: 40, opacity: 1, smooth: 0.5 },
@@ -105,7 +106,7 @@ export class App {
     for (const t of ['brush', 'pastel', 'charcoal', 'marker', 'paint', 'eraser', 'smudge', 'airbrush', 'sponge'] as Tool[]) {
       const b = BRUSHES[this.tools[t].brush];
       // each tool keeps only its own brush families
-      if (!b || (STUDIO && !TOOL_GROUPS[t].includes(fam(b)))) this.tools[t].brush = defaults[t].brush;
+      if (!b || !toolHas(t, b.id)) this.tools[t].brush = defaults[t].brush;
     }
     if (!KNIVES[this.tools.knife.brush]) this.tools.knife.brush = 0;
     // Studio: the pen starts fully smooth (the artist's choice). A pen still at the old default moves to it once.

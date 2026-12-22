@@ -1,7 +1,7 @@
 // Text-free interface: tool column, colour drop, size/opacity pads and glass panels.
 import type { App } from './app';
 import { Layer, Cmd, hueFor } from './doc';
-import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps } from './brushes';
+import { BRUSHES, KNIVES, PEN_PRESETS, PEN_BRUSH, TOOL_GROUPS, GROUP_COUNT, fam, loadStamps, toolBrushes, getTip } from './brushes';
 import { previewStroke, Tool, Painter, PenWalker } from './stroke';
 import { STUDIO } from './config';
 import { createMedia, renderMedia } from './media';
@@ -135,7 +135,7 @@ export class UI {
   /** The tools column, top to bottom. Upright the sponge and the eraser share its last row; on a screen on its side
    *  they are as long as the rest, each on a row of its own (the artist's catalogue): both forms are built, the
    *  stylesheet shows one. */
-  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler', 'sponge', 'eraser'];
+  private static readonly STUDIO_TOOLS: Tool[] = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'ruler', 'cutter', 'sponge', 'eraser'];
   private longBtns: Partial<Record<Tool, HTMLButtonElement>> = {};
   /** Each painted tool, measured the artist's way: by its two ends, its tip and its back, not by what rises from its middle
    * (the airbrush's cup and trigger are ornament). [length ÷ height, the ends' height ÷ length, the ends' middle ÷ height].
@@ -277,9 +277,9 @@ export class UI {
       st.setProperty(k, v.toFixed(2) + 'px');
     // each tool's row is as tall as its ends, with even gaps (an eighth of a tool's length) between them; on a short
     // screen every tool shrinks alike until all of them fit, the eraser included
-    const keys = wide ? ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'sponge-long', 'smudge', 'cutter', 'ruler', 'eraser-long']
-      : ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'cutter', 'ruler'];
-    const gapK = 0.125, extra = wide ? 0 : rowh + 6;
+    // (orders v8, ch. 3: the sponge and the eraser side by side in the last row, upright and on its side alike)
+    const keys = ['pen', 'brush', 'marker', 'pastel', 'paint', 'knife', 'airbrush', 'charcoal', 'smudge', 'ruler', 'cutter'];
+    const gapK = 0.125, extra = rowh + 6;
     const sum = keys.reduce((t, k) => t + UI.GEOM[k][1] + (UI.PRE[k] ?? 0), 0) + keys.length * gapK;
     const iw = Math.max(24, Math.min(colw * 0.92, (listh - extra - 6) / sum));
     st.setProperty('--iw', iw.toFixed(2) + 'px'); st.setProperty('--G', (iw * gapK).toFixed(2) + 'px');
@@ -722,7 +722,7 @@ export class UI {
     this.knob.style.left = this.app.set.smooth * 100 + '%';
     this.brushes.dataset.tool = t;
     const stamps = STUDIO && t === 'sponge';
-    const lists = STUDIO ? !stamps && (TOOL_GROUPS[t] ?? []).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
+    const lists = STUDIO ? !stamps && toolBrushes(t).length > 0 : t === 'brush' || t === 'smudge' || t === 'eraser';
     this.bbody.style.display = lists ? '' : 'none';
     this.stampGrid.style.display = stamps ? '' : 'none';
     // the stamps stand beside the column like every other list, three to a row
@@ -743,8 +743,10 @@ export class UI {
   private showStamps() {
     const g = this.stampGrid, sel = this.app.set.brush, ink = rgbStr(this.app.color);
     if (!g.childElementCount) {
-      for (const b of BRUSHES.filter((x) => fam(x) === 11)) {
+      for (const b of toolBrushes('sponge')) {
         const cell = el('div', 'stamp'), cv = makeCanvas(96, 96);
+        // the textures, grasses, leaves, birds and stars that joined the stamps (orders v8) are drawn, not pictures
+        if (b.tip.shape !== 'img') { (cv as any).brush = b; cell.append(cv); cell.dataset.id = String(b.id); onTap(cell, () => this.pickBrush(b.id)); g.append(cell); continue; }
         const im = new Image(); im.src = `stamps/${b.tip.name}.png`;
         (cv as any).pic = im;
         im.onload = () => { this.stampInk = ''; if (!this.stampRedraw) this.stampRedraw = requestAnimationFrame(() => { this.stampRedraw = 0; this.showStamps(); }); };
@@ -758,6 +760,13 @@ export class UI {
       for (const cv of g.querySelectorAll('canvas')) {
         const im = (cv as any).pic as HTMLImageElement, c2 = ctx2d(cv);
         c2.globalCompositeOperation = 'source-over'; c2.clearRect(0, 0, 96, 96);
+        if ((cv as any).brush) {
+          // one stamp of it, whole and centred, in the colour in hand, like the pictures beside it
+          const tip = getTip((cv as any).brush.tip, 84);
+          c2.drawImage(tip, 6, 6, 84, 84);
+          c2.globalCompositeOperation = 'source-in'; c2.fillStyle = ink; c2.fillRect(0, 0, 96, 96);
+          continue;
+        }
         if (!im.complete || !im.naturalWidth) continue;
         c2.drawImage(im, 0, 0, 96, 96);
         c2.globalCompositeOperation = 'source-in'; c2.fillStyle = ink; c2.fillRect(0, 0, 96, 96);
@@ -801,6 +810,19 @@ export class UI {
         if (kb.ribbon !== undefined) {
           if (!ribbonReady(kb.ribbon)) continue;
           previewStroke(g, c.width, c.height, kb, col);
+        } else if (kb.knifeMode) {
+          // the two knives that add no paint: a band of paint, then a channel scraped out of it, or the band pushed
+          // and smeared along
+          const sz = Math.min(c.height * 0.5, KNIVES[4].size * dpr * 0.9);
+          previewStroke(g, c.width, c.height, KNIVES[4], col, sz, 'knife');
+          g.save();
+          if (kb.knifeMode === 'scrape') {
+            const cut = makeCanvas(c.width, c.height);
+            previewStroke(ctx2d(cut), c.width, c.height, kb, { r: 0, g: 0, b: 0 }, sz * 0.45);
+            g.globalCompositeOperation = 'destination-out'; g.drawImage(cut, 0, 0);
+          }
+          else { g.globalAlpha = 0.55; g.filter = `blur(${2 * dpr}px)`; g.drawImage(c, c.width * 0.08, 0); }
+          g.restore();
         } else previewStroke(g, c.width, c.height, kb, col, Math.min(c.height * 0.5, kb.size * dpr * 0.9), 'knife');
         delete c.dataset.todo;
       }
@@ -972,7 +994,7 @@ export class UI {
     // each sample remembers the ink it was drawn in: going from the charcoal (always black) to another tool and back
     // redraws nothing that is already right
     const key = hex(ink) + (t === 'paint' ? 's' : '') + ':' + udpr(2);
-    const list = BRUSHES.filter((b) => groups.includes(fam(b))), sel = this.app.set.brush;
+    const list = STUDIO ? toolBrushes(t) : BRUSHES.filter((b) => groups.includes(fam(b))), sel = this.app.set.brush;
     this.blist.replaceChildren();
     const token = ++this.renderToken;
     const dpr = udpr(2);

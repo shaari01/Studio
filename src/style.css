@@ -665,3 +665,6 @@ canvas.penprev { width: 100%; height: 76px; border-radius: 12px; background: rgb
 /* under the wheel: two rows of eight squares, as wide as the wheel */
 .studio #colors .swrow { gap: calc(var(--vm) * 1); }
 .studio #colors .swrow .sw, .studio #colors .swrow.recent .sw { flex: 0 0 calc((100% - var(--vm) * 7) / 8); max-width: none; height: auto; aspect-ratio: 1; border-radius: calc(var(--vm) * 1.2); }
+/* orders v8, ch. 3: thirteen rows, the last one the sponge and the eraser side by side, on a screen on its side too */
+.studio .wide #toolgrid .ib.long { display: none; }
+.studio .wide #toolgrid .pair { display: flex; }
