@@ -316,9 +316,9 @@ export class UI {
     // the ladder (the artist's law): the column fills its whole slot, from the top limit to the common foot; the pen's
     // top on the slot's top, the sponge's foot on its foot, and the thirteen middles of the backs on thirteen rungs
     // evenly spaced between them. The tools are as large as the column's width allows, smaller only if rows would touch
-    const rows = 13, inner = colw - 16, S = UI.COL8.S;
+    const rows = 13, inner = colw, S = UI.COL8.S; // the tools as wide as the column (the artist's note: a little larger)
     const above = UI.TOOL8.pen[2], below = UI.TOOL8.sponge[1] - UI.TOOL8.sponge[2];
-    const u = Math.max(0.05, Math.min((inner * 0.98) / UI.COL8.span, listh / ((rows - 1) * S + above + below)));
+    const u = Math.max(0.05, Math.min((inner * 0.96) / UI.COL8.span, listh / ((rows - 1) * S + above + below)));
     const step = (listh - (above + below) * u) / (rows - 1);
     st.setProperty('--u', u.toFixed(4) + 'px'); st.setProperty('--S', String(S)); st.setProperty('--span', String(UI.COL8.span));
     st.setProperty('--row', step.toFixed(2) + 'px');
@@ -1179,9 +1179,8 @@ export class UI {
     if (STUDIO) {
       // ...and upright it rises no higher than the middle of the screen (a tall tablet): the wheel and its two rows of
       // squares (about a quarter of its width) fit between there and the tabs
-      const W0 = 51 * Math.min(z(innerWidth), z(innerHeight)) / 100, b3 = parseFloat(this.root.style.getPropertyValue('--lb')) || 0;
-      const room = innerWidth > innerHeight ? W0 : (z(innerHeight) * 0.49 - b3 - 24) / 1.27;
-      W = Math.round(Math.max(W0 * 0.7, Math.min(W0, room)));
+      // (the artist's note: on an upright tablet too it spans the three columns whole, never smaller)
+      W = Math.round(51 * Math.min(z(innerWidth), z(innerHeight)) / 100);
     }
     // the canvas reaches a little beyond the wheel all round, so the scope on the ring is never cut at the edge;
     // the wheel itself keeps its size and place
@@ -1226,7 +1225,9 @@ export class UI {
     const scope = STUDIO ? this.scopeImg() : null;
     const ring = (x: number, y: number, col: string) => {
       if (scope) {
-        const S = Math.round(Math.min(R * 0.34, 40 * dpr) / 0.84); // the scope fills 84% of its picture
+        // the artist's note: the scope's open middle (65.6% of its picture, inside its rim) as wide as the hue ring is
+        // thick, on the ring and on the disc of shades alike
+        const S = Math.round((R - 2 * dpr - rin) / 0.656);
         g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 3 * dpr; g.shadowOffsetY = dpr;
         g.drawImage(scope, x - S / 2, y - S / 2, S, S); g.restore();
         return;
@@ -1408,7 +1409,7 @@ export class UI {
       const L = this.layers.getBoundingClientRect(), H = z(innerHeight);
       const headPic = this.layers.querySelector('.head .pic')?.getBoundingClientRect();
       const top = z(headPic ? headPic.top : L.top), foot = z(L.bottom), colw = px('--colw') || 58, vm = px('--vm') || 4.04;
-      const room = Math.max(colw, foot - top), btnS = Math.max(colw * 0.62, Math.min(colw, (room - 12) / 7 - vm * 0.4));
+      const room = Math.max(colw, foot - top), btnS = colw * 0.8; // the artist's note: a little larger, clear on a busy picture; the rest is scrolled
       m.style.setProperty('--abtn', btnS.toFixed(2) + 'px');
       m.style.setProperty('--acolh', room.toFixed(2) + 'px');
       m.style.left = px('--colx') + 'px'; m.style.width = colw + 'px'; m.style.right = 'auto';
